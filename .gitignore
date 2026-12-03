@@ -5,7 +5,6 @@
 
 # Markdown docs
 *.md
-!README.md
 
 # Logs
 logs
@@ -49,6 +48,8 @@ lerna-debug.log*
 # temp directory
 .temp
 .tmp
+/.task/
+/.opencode/
 
 # Runtime data
 pids

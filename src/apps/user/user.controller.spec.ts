@@ -5,6 +5,8 @@ import { UserService } from './user.service';
 describe('UserController', () => {
   let userController: UserController;
 
+  const userId = '040f0e7a-b175-4c9d-b338-f0d3eed3dcdf';
+
   const mockUserService = {
     create: jest.fn(),
     update: jest.fn(),
@@ -30,68 +32,81 @@ describe('UserController', () => {
     expect(userController).toBeDefined();
   });
 
-  it('create', async () => {
+  it('should delegate create to service and return result', async () => {
     const dto = {
       name: 'Name test',
       cnpj: '70074043000105',
       email: 'test@test.com',
       password: 'Test123!',
     };
+    const expectedResult = {
+      message:
+        'Cadastro realizado. Consulte seu e-mail para confirmar a conta.',
+    };
+    mockUserService.create.mockResolvedValue(expectedResult);
 
-    await userController.create(dto);
+    const result = await userController.create(dto);
 
-    expect(mockUserService.create).toHaveBeenCalledTimes(1);
     expect(mockUserService.create).toHaveBeenCalledWith(dto);
+    expect(result).toEqual(expectedResult);
   });
 
-  it('update', async () => {
-    const userId = '040f0e7a-b175-4c9d-b338-f0d3eed3dcdf';
+  it('should delegate update to service and return result', async () => {
     const dto = {
       name: 'Name updated',
       cnpj: '77119191000130',
       taxPercentage: 6,
     };
+    const expectedResult = { id: userId, ...dto };
+    mockUserService.update.mockResolvedValue(expectedResult);
 
-    await userController.update({ id: userId }, dto);
+    const result = await userController.update({ id: userId }, dto);
 
-    expect(mockUserService.update).toHaveBeenCalledTimes(1);
     expect(mockUserService.update).toHaveBeenCalledWith(userId, dto);
+    expect(result).toEqual(expectedResult);
   });
 
-  it('fidByMe', async () => {
-    const userId = '040f0e7a-b175-4c9d-b338-f0d3eed3dcdf';
-
-    await userController.findByMe({ id: userId });
-
-    expect(mockUserService.findById).toHaveBeenCalledTimes(1);
-    expect(mockUserService.findById).toHaveBeenCalledWith(userId);
-  });
-
-  it('requestEmailChange', async () => {
-    const userId = '040f0e7a-b175-4c9d-b338-f0d3eed3dcdf';
-    const dto = {
+  it('should delegate findByMe to service and return result', async () => {
+    const expectedResult = {
+      id: userId,
+      name: 'Name test',
       email: 'test@test.com',
     };
+    mockUserService.findById.mockResolvedValue(expectedResult);
 
-    await userController.requestEmailChange({ id: userId }, dto);
+    const result = await userController.findByMe({ id: userId });
 
-    expect(mockUserService.requestEmailChange).toHaveBeenCalledTimes(1);
+    expect(mockUserService.findById).toHaveBeenCalledWith(userId);
+    expect(result).toEqual(expectedResult);
+  });
+
+  it('should delegate requestEmailChange to service and return result', async () => {
+    const dto = { email: 'new@test.com' };
+    const expectedResult = {
+      message: 'Enviamos um link de confirmação para o novo endereço.',
+    };
+    mockUserService.requestEmailChange.mockResolvedValue(expectedResult);
+
+    const result = await userController.requestEmailChange({ id: userId }, dto);
+
     expect(mockUserService.requestEmailChange).toHaveBeenCalledWith(
       userId,
       dto.email,
     );
+    expect(result).toEqual(expectedResult);
   });
 
-  it('changePassword', async () => {
-    const userId = '040f0e7a-b175-4c9d-b338-f0d3eed3dcdf';
+  it('should delegate changePassword to service and return result', async () => {
     const dto = {
       currentPassword: 'Test123!',
       newPassword: 'Test1234!',
     };
+    const expectedResult = { message: 'Sua senha foi redefinida com sucesso.' };
+    mockUserService.changePassword.mockResolvedValue(expectedResult);
 
-    await userController.changePassword({ id: userId }, dto);
+    const result = await userController.changePassword({ id: userId }, dto);
 
-    expect(mockUserService.changePassword).toHaveBeenCalledTimes(1);
     expect(mockUserService.changePassword).toHaveBeenCalledWith(userId, dto);
+    expect(result).toEqual(expectedResult);
   });
 });

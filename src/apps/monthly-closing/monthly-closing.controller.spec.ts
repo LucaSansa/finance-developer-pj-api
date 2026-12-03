@@ -1,10 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { MonthlyClosingController } from './monthly-closing.controller';
 import { MonthlyClosingService } from './monthly-closing.service';
-import { CreateMonthlyClosingDto } from './dto/create-monthly-closing.dto';
 
 describe('MonthlyClosingController', () => {
   let controller: MonthlyClosingController;
+
+  const userId = 'user-id';
+  const closingId = 'closing-id';
 
   const mockMonthlyClosingService = {
     create: jest.fn(),
@@ -13,25 +15,6 @@ describe('MonthlyClosingController', () => {
     update: jest.fn(),
     delete: jest.fn(),
   };
-
-  const makeCreateDto = (): CreateMonthlyClosingDto => ({
-    closingDate: '2025-01-31',
-    isClosing: false,
-    taxPercentage: 6,
-    operacionalPj: {
-      accountFee: 100,
-      individualContribution: 100,
-      invoice: [{ value: 100 }],
-    },
-    personalExpense: [
-      {
-        name: 'expense test',
-        description: 'expense description test',
-        value: 100,
-        expenseTypeId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    ],
-  });
 
   beforeAll(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -55,158 +38,95 @@ describe('MonthlyClosingController', () => {
     expect(controller).toBeDefined();
   });
 
-  it('create with basic dto', async () => {
-    const user = { id: 'user-id' };
-    const dto = { closingDate: '2025-01-31', taxPercentage: 6 };
-
-    await controller.create(user, dto);
-
-    expect(mockMonthlyClosingService.create).toHaveBeenCalledTimes(1);
-    expect(mockMonthlyClosingService.create).toHaveBeenCalledWith(
-      'user-id',
-      dto,
-    );
-  });
-
-  it('create with complet dto', async () => {
-    const user = { id: 'user-id' };
-
+  it('should delegate create to service and return result', async () => {
     const dto = {
-      closingDate: '25-01-31',
+      closingDate: '2025-01-31',
       isClosing: false,
       taxPercentage: 6,
       operacionalPj: {
         accountFee: 100,
-        individualContribuition: 100,
-        invoice: [
-          {
-            value: 100,
-          },
-        ],
+        individualContribution: 100,
+        invoice: [{ value: 100 }],
       },
       personalExpense: [
         {
           name: 'expense test',
           description: 'expense description test',
           value: 100,
-          expenseTypeId: 'expense-id',
+          expenseTypeId: '550e8400-e29b-41d4-a716-446655440000',
         },
       ],
     };
+    const expectedResult = { id: closingId, ...dto };
+    mockMonthlyClosingService.create.mockResolvedValue(expectedResult);
 
-    await controller.create(user, dto);
+    const result = await controller.create({ id: userId }, dto as any);
 
-    expect(mockMonthlyClosingService.create).toHaveBeenCalledTimes(1);
-    expect(mockMonthlyClosingService.create).toHaveBeenCalledWith(
-      'user-id',
-      dto,
-    );
+    expect(mockMonthlyClosingService.create).toHaveBeenCalledWith(userId, dto);
+    expect(result).toEqual(expectedResult);
   });
 
-  it('crate call the service with dto and return the result', async () => {
-    const user = { id: 'user-id' };
-    const dto = makeCreateDto();
-    const criado = { id: 'closing-id', ...dto };
-
-    mockMonthlyClosingService.create.mockResolvedValue(criado);
-
-    const result = await controller.create(user, dto);
-
-    expect(mockMonthlyClosingService.create).toHaveBeenCalledTimes(1);
-    expect(mockMonthlyClosingService.create).toHaveBeenCalledWith(
-      'user-id',
-      dto,
-    );
-
-    // Se o controller esquecesse o `return`, o teste acima continuaria passando
-    // (o service foi chamado), mas a resposta da API seria undefined.
-    expect(result).toEqual(criado);
-  });
-
-  it('findAll', async () => {
-    const user = { id: 'user-id' };
+  it('should delegate findAll to service and return result', async () => {
     const dto = {
       startDate: '2025-01-01',
       endDate: '2025-01-31',
       page: 1,
       limit: 10,
     };
+    const expectedResult = { data: [], total: 0, page: 1, limit: 10 };
+    mockMonthlyClosingService.findAll.mockResolvedValue(expectedResult);
 
-    await controller.findAll(user, dto);
+    const result = await controller.findAll({ id: userId }, dto as any);
 
-    expect(mockMonthlyClosingService.findAll).toHaveBeenCalledTimes(1);
-    expect(mockMonthlyClosingService.findAll).toHaveBeenCalledWith(
-      'user-id',
-      dto,
-    );
+    expect(mockMonthlyClosingService.findAll).toHaveBeenCalledWith(userId, dto);
+    expect(result).toEqual(expectedResult);
   });
 
-  it('findById', async () => {
-    const user = { id: 'user-id' };
-    const closingId = 'closing-id';
-
-    await controller.findById(user, closingId);
-
-    expect(mockMonthlyClosingService.findOneById).toHaveBeenCalledTimes(1);
-    expect(mockMonthlyClosingService.findOneById).toHaveBeenCalledWith(
-      'user-id',
-      closingId,
-    );
-  });
-
-  it('update', async () => {
-    const closingId = 'closing-id';
-    const user = { id: 'user-id' };
-    const dto = { closingDate: '2025-02-28', isClosing: true };
-
-    await controller.update(closingId, user, dto);
-
-    expect(mockMonthlyClosingService.update).toHaveBeenCalledTimes(1);
-    expect(mockMonthlyClosingService.update).toHaveBeenCalledWith(
-      closingId,
-      'user-id',
-      dto,
-    );
-  });
-
-  it('delete', async () => {
-    const closingId = 'closing-id';
-    const user = { id: 'user-id' };
-
-    await controller.delete(closingId, user);
-
-    expect(mockMonthlyClosingService.delete).toHaveBeenCalledTimes(1);
-    expect(mockMonthlyClosingService.delete).toHaveBeenCalledWith(
-      closingId,
-      'user-id',
-    );
-  });
-
-  it('findById repassa o retorno do service', async () => {
-    // 1) Arrange: crio o objeto que o service falso vai "devolver".
-    //    O 1500 é inventado por mim — não veio de regra de negócio nenhuma.
-    const closing = {
-      id: 'closing-id',
+  it('should delegate findById to service and return result', async () => {
+    const expectedResult = {
+      id: closingId,
       closingDate: '2025-01-31',
       amountCollected: 1500,
     };
+    mockMonthlyClosingService.findOneById.mockResolvedValue(expectedResult);
 
-    // 2) Programo o jest.fn(): quando findOneById for chamado, devolve uma Promise com closing.
-    //    Equivale a mockImplementation(async () => closing).
-    //    Atenção: é findOneById, não findById — é o nome real do método no service.
-    mockMonthlyClosingService.findOneById.mockResolvedValue(closing);
+    const result = await controller.findById({ id: userId }, closingId);
 
-    // 3) Act: chamo o controller com await (o service é assíncrono) e guardo o retorno.
-    const result = await controller.findById({ id: 'user-id' }, 'closing-id');
-
-    // 4) Assert 1: o controller entregou exatamente o objeto que recebeu do service.
-    //    Se alguém mudar o controller para transformar o retorno, isso quebra.
-    expect(result).toEqual(closing);
-
-    // 5) Assert 2: ele chamou o service certo, com userId e id na ordem certa.
     expect(mockMonthlyClosingService.findOneById).toHaveBeenCalledWith(
-      'user-id',
-      'closing-id',
+      userId,
+      closingId,
     );
+    expect(result).toEqual(expectedResult);
+  });
+
+  it('should delegate update to service and return result', async () => {
+    const dto = { closingDate: '2025-02-28', isClosing: true };
+    const expectedResult = { id: closingId, ...dto };
+    mockMonthlyClosingService.update.mockResolvedValue(expectedResult);
+
+    const result = await controller.update(
+      closingId,
+      { id: userId },
+      dto as any,
+    );
+
+    expect(mockMonthlyClosingService.update).toHaveBeenCalledWith(
+      closingId,
+      userId,
+      dto,
+    );
+    expect(result).toEqual(expectedResult);
+  });
+
+  it('should delegate delete to service and return result', async () => {
+    mockMonthlyClosingService.delete.mockResolvedValue(undefined);
+
+    const result = await controller.delete(closingId, { id: userId });
+
+    expect(mockMonthlyClosingService.delete).toHaveBeenCalledWith(
+      closingId,
+      userId,
+    );
+    expect(result).toBeUndefined();
   });
 });
