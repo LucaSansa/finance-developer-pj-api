@@ -1,41 +1,80 @@
 name: Deploy producao
 
+# Executa o workflow apenas na main, por push ou execução manual.
 on:
   push:
     branches: [main]
+  # Permite iniciar o workflow manualmente pela aba Actions.
   workflow_dispatch:
 
+# O workflow precisa apenas de permissão para ler o repositório.
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-producao
-  cancel-in-progress: false
-
 jobs:
+  # Executa os testes no runner do GitHub, não no servidor de produção.
+  test:
+    # Também impede testes se o workflow manual for iniciado em outra branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Baixa no runner o código da versão que acionou este workflow.
+      - name: Baixar o código do repositório
+        uses: actions/checkout@v4
+
+      # Usa Node 20, a mesma versão principal usada pela imagem da aplicação.
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # Instala as versões fixadas no package-lock.json.
+      - name: Instalar dependências
+        run: npm ci
+
+      # Roda o Jest em sequência; se falhar, o deploy não continua.
+      - name: Executar testes unitários
+        run: npm test -- --runInBand
+
   deploy:
+    # Só inicia o deploy se o job de testes passar.
+    needs: test
+    # Publica apenas após push na main ou execução manual selecionando main.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Evita que dois deploys de produção ocorram ao mesmo tempo.
+    concurrency:
+      group: deploy-producao
+      cancel-in-progress: false
     steps:
       - name: Conectar e atualizar servidor
+        # Os valores vêm dos Repository secrets; não devem ser escritos em logs.
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
+          # Para em caso de erro ou variável necessária não definida.
           set -eu
+          # Guarda chave e identidade verificada do servidor com permissões restritas.
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          # Conecta por SSH e executa os comandos seguintes no servidor.
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
           set -eu
           cd ~/finance/app
+          # Atualiza o checkout do servidor para o commit mais recente da main.
           git fetch origin main
           git checkout --detach origin/main
           cd ~/finance/producao
+          # Reconstrói e reinicia apenas o serviço da API.
           docker compose up -d --build api
+          # Aguarda até 60 segundos pela resposta HTTP local da API.
           for tentativa in $(seq 1 30); do
             if docker compose exec -T api node -e 'require("http").get("http://127.0.0.1:3000/", r => { r.resume(); process.exit(r.statusCode === 404 ? 0 : 1); }).on("error", () => process.exit(1))'; then
               echo "API respondeu; confira os testes funcionais."
