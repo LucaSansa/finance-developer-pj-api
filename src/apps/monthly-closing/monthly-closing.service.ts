@@ -368,7 +368,7 @@ export class MonthlyClosingService {
       });
 
       if (!monthly) {
-        throw new ConflictException('Fechamento mensal não encontrado.');
+        throw new NotFoundException('Fechamento mensal não encontrado.');
       }
 
       if (monthly.user.id !== userId) {

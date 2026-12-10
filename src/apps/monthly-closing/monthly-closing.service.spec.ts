@@ -440,7 +440,7 @@ describe('MonthlyClosingService', () => {
     monthlyClosingRepoMock.findOne.mockResolvedValue(null);
 
     await expect(service.delete(closingId, userId)).rejects.toThrow(
-      new ConflictException('Fechamento mensal não encontrado.'),
+      new NotFoundException('Fechamento mensal não encontrado.'),
     );
 
     expect(queryRunnerMock.rollbackTransaction).toHaveBeenCalledTimes(1);

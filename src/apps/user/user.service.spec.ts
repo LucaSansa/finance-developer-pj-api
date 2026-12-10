@@ -9,6 +9,12 @@ import { createHash } from 'crypto';
 
 describe('UserService', () => {
   let service: UserService;
+  let committedUsers: User[];
+  let stagedUser: User | undefined;
+
+  const transactionManagerMock = {
+    save: jest.fn(),
+  };
 
   const userRepoMock = {
     create: jest.fn(),
@@ -16,6 +22,9 @@ describe('UserService', () => {
     save: jest.fn(),
     update: jest.fn(),
     merge: jest.fn(),
+    manager: {
+      transaction: jest.fn(),
+    },
   };
 
   const emailServiceMock = {
@@ -46,6 +55,22 @@ describe('UserService', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    committedUsers = [];
+    stagedUser = undefined;
+    transactionManagerMock.save.mockImplementation((user: User) => {
+      stagedUser = user;
+      return Promise.resolve(user);
+    });
+    userRepoMock.manager.transaction.mockImplementation(
+      async (
+        callback: (manager: typeof transactionManagerMock) => Promise<void>,
+      ) => {
+        await callback(transactionManagerMock);
+        if (stagedUser) {
+          committedUsers.push(stagedUser);
+        }
+      },
+    );
     process.env.FRONTEND_URL = 'https://app.test';
     loggerErrorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
   });
@@ -81,7 +106,8 @@ describe('UserService', () => {
         'Cadastro realizado. Consulte seu e-mail para confirmar a conta.',
     });
 
-    expect(userRepoMock.save).toHaveBeenCalled();
+    expect(transactionManagerMock.save).toHaveBeenCalled();
+    expect(committedUsers).toHaveLength(1);
     expect(emailServiceMock.sendEmailVerification).toHaveBeenCalledWith(
       newUser.email,
       newUser.name,
@@ -103,11 +129,9 @@ describe('UserService', () => {
 
     userRepoMock.findOne.mockResolvedValue(null);
     userRepoMock.create.mockImplementation((user: User) => user);
-    userRepoMock.save.mockImplementation((user: User) => Promise.resolve(user));
-
     await service.create(newUser);
 
-    const [savedUser] = userRepoMock.save.mock.calls[0];
+    const [savedUser] = transactionManagerMock.save.mock.calls[0];
     expect(savedUser.password).not.toBe(newUser.password);
     expect(await bcrypt.compare(newUser.password, savedUser.password)).toBe(
       true,
@@ -187,7 +211,8 @@ describe('UserService', () => {
       'Erro ao enviar o email.',
     );
 
-    expect(userRepoMock.save).toHaveBeenCalledTimes(1);
+    expect(transactionManagerMock.save).toHaveBeenCalledTimes(1);
+    expect(committedUsers).toHaveLength(0);
     expect(loggerErrorSpy).toHaveBeenCalledTimes(1);
   };
 
@@ -197,6 +222,23 @@ describe('UserService', () => {
 
   it('should not register user when email service throws a non-Error value', async () => {
     await expectCreateToFailWhenEmailFails('SMTP indisponível');
+  });
+
+  it('should not send verification email when saving the user fails', async () => {
+    const newUser = {
+      name: 'User Test',
+      cnpj: '70074043000105',
+      email: 'test@test.com',
+      password: 'Senha123!',
+    };
+    const error = new Error('Database unavailable');
+    userRepoMock.findOne.mockResolvedValue(null);
+    userRepoMock.create.mockImplementation((user: User) => user);
+    transactionManagerMock.save.mockRejectedValue(error);
+
+    await expect(service.create(newUser)).rejects.toThrow(error);
+    expect(emailServiceMock.sendEmailVerification).not.toHaveBeenCalled();
+    expect(committedUsers).toHaveLength(0);
   });
 
   it('should update user', async () => {
