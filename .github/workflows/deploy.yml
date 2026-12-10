@@ -17,6 +17,20 @@ jobs:
     # Também impede testes se o workflow manual for iniciado em outra branch.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: finance_test
+          POSTGRES_PASSWORD: finance_test
+          POSTGRES_DB: finance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U finance_test -d finance_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       # Baixa no runner o código da versão que acionou este workflow.
       - name: Baixar o código do repositório
@@ -36,6 +50,72 @@ jobs:
       # Roda o Jest em sequência; se falhar, o deploy não continua.
       - name: Executar testes unitários
         run: npm test -- --runInBand
+
+      # Este arquivo existe apenas no runner e contém credenciais descartáveis.
+      - name: Configurar ambiente de integração
+        run: |
+          cat > .env.test <<'EOF'
+          NODE_ENV=test
+          POSTGRES_HOST=127.0.0.1
+          POSTGRES_PORT=5432
+          POSTGRES_USER=finance_test
+          POSTGRES_PASSWORD=finance_test
+          POSTGRES_DB=finance_test
+          FRONTEND_URL=http://localhost:5173
+          JWT_ACCESS_SECRET=segredo-descartavel-access
+          JWT_ACCESS_EXPIRES_IN=15m
+          JWT_REFRESH_SECRET=segredo-descartavel-refresh
+          JWT_REFRESH_EXPIRES_IN=1d
+          MAIL_HOST=localhost
+          MAIL_PORT=1025
+          MAIL_SECURE=false
+          MAIL_FROM=no-reply@example.local
+          EOF
+
+      - name: Compilar aplicação
+        run: npm run build
+
+      # Prepara apenas o PostgreSQL temporário, antes dos testes.
+      - name: Preparar banco de integração
+        run: |
+          node <<'NODE'
+          require('dotenv').config({ path: '.env.test', override: true });
+
+          if (
+            process.env.NODE_ENV !== 'test' ||
+            process.env.POSTGRES_HOST !== '127.0.0.1' ||
+            process.env.POSTGRES_DB !== 'finance_test'
+          ) {
+            throw new Error('Configuração inesperada para o banco de integração.');
+          }
+
+          const { readFileSync } = require('node:fs');
+          const { NestFactory } = require('@nestjs/core');
+          const { DataSource } = require('typeorm');
+          const { AppModule } = require('./dist/app.module');
+
+          async function prepare() {
+            const app = await NestFactory.createApplicationContext(
+              AppModule,
+              { abortOnError: false },
+            );
+            try {
+              const dataSource = app.get(DataSource);
+              await dataSource.query(readFileSync('test/schema-inicial.sql', 'utf8'));
+              await dataSource.runMigrations();
+            } finally {
+              await app.close();
+            }
+          }
+
+          prepare().catch((error) => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
+
+      - name: Executar testes de integração
+        run: npm run test:e2e -- --runInBand
 
   deploy:
     # Só inicia o deploy se o job de testes passar.
@@ -65,12 +145,16 @@ jobs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
           # Conecta por SSH e executa os comandos seguintes no servidor.
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' -- "$GITHUB_SHA" <<'REMOTE'
           set -eu
           cd ~/finance/app
-          # Atualiza o checkout do servidor para o commit mais recente da main.
+          # Publica somente o commit testado e não substitui uma main mais recente.
           git fetch origin main
-          git checkout --detach origin/main
+          if [ "$(git rev-parse origin/main)" != "$1" ]; then
+            echo "Deploy cancelado: a main já avançou." >&2
+            exit 1
+          fi
+          git checkout --detach "$1"
           cd ~/finance/producao
           # Reconstrói e reinicia apenas o serviço da API.
           docker compose up -d --build api

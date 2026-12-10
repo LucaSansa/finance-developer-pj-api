@@ -137,7 +137,11 @@ As variáveis `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` inicializam o
 
 ## Banco de dados e migrations
 
-Na inicialização, o TypeORM sincroniza as entidades com o banco (`synchronize: true`) e a aplicação executa as migrations encontradas em `dist/migrations`. A compilação gera os arquivos necessários nessa pasta. Essa sincronização pode alterar o esquema e causar perda de dados; a configuração atual é destinada a desenvolvimento.
+Na inicialização, a aplicação executa as migrations encontradas em `dist/migrations`. A compilação gera os arquivos necessários nessa pasta. A sincronização automática das entidades está desativada (`synchronize: false`).
+
+O pipeline cria um PostgreSQL temporário no GitHub Actions, prepara sua estrutura com `test/schema-inicial.sql` e executa as migrations antes dos testes de integração. O banco é descartado ao final e não usa o banco nem o `.env` da VPS. O SQL inicial é exclusivo dos testes e representa as entidades no momento de sua criação; ele precisa ser comparado ao esquema de produção antes de ser considerado uma cópia fiel.
+
+Mantenha `test/schema-inicial.sql` congelado ao criar migrations futuras: elas serão executadas sobre essa estrutura inicial. Atualizações de dados existentes precisam de testes específicos com dados representativos, pois o banco temporário começa sem dados de usuários.
 
 ## Rotas HTTP
 
@@ -220,7 +224,7 @@ docker compose exec api npm run lint       # ESLint com correção automática
 docker compose exec api npm run build      # compila a aplicação
 ```
 
-O lint usa `--fix` e pode alterar arquivos. Os scripts de teste estão definidos no `package.json`, mas o repositório ainda não possui testes unitários ou configuração de testes end-to-end.
+O lint usa `--fix` e pode alterar arquivos. O pipeline executa os testes unitários e de integração antes do deploy. Os testes de integração limpam tabelas: use sempre um banco de teste separado, nunca o de produção.
 
 ## Licença
 
