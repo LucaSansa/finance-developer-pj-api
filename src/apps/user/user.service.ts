@@ -60,22 +60,24 @@ export class UserService {
       emailVerificationSentAt: new Date(),
     });
 
-    await this.userRepo.save(user);
+    await this.userRepo.manager.transaction(async (manager) => {
+      await manager.save(user);
 
-    try {
-      await this.sendVerificationRegisterEmail(user, token);
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-      const errorStack = error instanceof Error ? error.stack : undefined;
+      try {
+        await this.sendVerificationRegisterEmail(user, token);
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+        const errorStack = error instanceof Error ? error.stack : undefined;
 
-      this.logger.error(
-        `Falha ao enviar e-mail de confirmação para ${user.email}: ${errorMessage}`,
-        errorStack,
-      );
+        this.logger.error(
+          `Falha ao enviar e-mail de confirmação para ${user.email}: ${errorMessage}`,
+          errorStack,
+        );
 
-      throw new InternalServerErrorException('Erro ao enviar o email.');
-    }
+        throw new InternalServerErrorException('Erro ao enviar o email.');
+      }
+    });
 
     return {
       message:

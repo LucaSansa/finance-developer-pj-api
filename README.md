@@ -168,6 +168,8 @@ O login retorna os dados do usuário e o token de acesso; o refresh token é env
 | `POST` | `/users/me/email-change` | Token de acesso |
 | `POST` | `/users/change-password` | Token de acesso |
 
+No cadastro, uma falha no envio do e-mail de confirmação desfaz a criação do usuário; nesse caso, é possível tentar o cadastro novamente. Se o envio for aceito, mas a mensagem não chegar, use a rota de reenvio de confirmação.
+
 ### Fechamentos mensais — `/monthly-closing`
 
 Todas as rotas exigem token de acesso.
