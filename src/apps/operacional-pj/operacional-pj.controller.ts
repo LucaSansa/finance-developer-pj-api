@@ -12,12 +12,15 @@ import { CreateOperacionalPjDto } from './dto/create-operacional-pj.dto';
 import { UpdateOperacionalPjDto } from './dto/update-operacional-pj.dto';
 import {
   ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/user.decorator';
+import { OperacionalPjResponseDto } from './dto/operacional-pj-response.dto';
 
 @Controller('operacional-pj')
 @ApiBearerAuth()
@@ -34,6 +37,7 @@ export class OperacionalPjController {
     name: 'id',
     description: 'ID do fechamento mensal',
   })
+  @ApiCreatedResponse({ type: OperacionalPjResponseDto })
   create(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },
@@ -49,6 +53,7 @@ export class OperacionalPjController {
     name: 'id',
     description: 'ID do operacional PJ',
   })
+  @ApiOkResponse({ type: OperacionalPjResponseDto })
   update(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },
@@ -63,6 +68,10 @@ export class OperacionalPjController {
   @ApiParam({
     name: 'id',
     description: 'ID do operacional PJ',
+  })
+  @ApiOkResponse({
+    description: 'A consulta após a exclusão retorna null.',
+    schema: { nullable: true, example: null },
   })
   delete(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.operacionalPjService.delete(id, user.id);

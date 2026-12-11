@@ -9,6 +9,9 @@ class LoginUserDto {
 
   @ApiProperty({ example: 'contato@empresa.com' })
   email: string;
+
+  @ApiProperty({ example: 6, nullable: true })
+  tax_percentage: number | null;
 }
 
 export class LoginResponseDto {
