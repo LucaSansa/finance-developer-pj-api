@@ -25,10 +25,10 @@ import { RequestEmailChangeDto } from './dto/request-email-change.dto';
 import { CreateUserResponseDto } from './dto/create-user-response.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { MessageResponseDto } from '../../common/dto/message-response.dto';
 
 @Controller('users')
 @ApiTags('Users')
-@ApiBearerAuth()
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
@@ -40,6 +40,7 @@ export class UserController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @UseInterceptors(ClassSerializerInterceptor)
   @SerializeOptions({ type: UserResponseDto, excludeExtraneousValues: true })
   @Patch()
@@ -50,6 +51,7 @@ export class UserController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @UseInterceptors(ClassSerializerInterceptor)
   @SerializeOptions({ type: UserResponseDto, excludeExtraneousValues: true })
   @Get('me')
@@ -60,8 +62,20 @@ export class UserController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @Post('me/email-change')
   @ApiOperation({ summary: 'Solicita a troca do e-mail da conta' })
+  @ApiCreatedResponse({
+    type: MessageResponseDto,
+    examples: {
+      success: {
+        summary: 'Solicitação enviada',
+        value: {
+          message: 'Enviamos um link de confirmação para o novo endereço.',
+        },
+      },
+    },
+  })
   requestEmailChange(
     @CurrentUser() user: { id: string },
     @Body() dto: RequestEmailChangeDto,
@@ -70,9 +84,19 @@ export class UserController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @Post('change-password')
   @ApiOperation({
     summary: 'Atuliza a senha do usuário mediante token e senha antiga',
+  })
+  @ApiCreatedResponse({
+    type: MessageResponseDto,
+    examples: {
+      success: {
+        summary: 'Senha atualizada',
+        value: { message: 'Sua senha foi redefinida com sucesso.' },
+      },
+    },
   })
   changePassword(
     @CurrentUser() user: { id: string },

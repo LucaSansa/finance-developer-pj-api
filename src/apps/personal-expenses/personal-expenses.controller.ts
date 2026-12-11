@@ -13,12 +13,18 @@ import { CreatePersonalExpenseDto } from './dto/create-personal-expense.dto';
 import { UpdatePersonalExpenseDto } from './dto/update-personal-expense.dto';
 import {
   ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/user.decorator';
+import {
+  ExpenseTypeResponseDto,
+  PersonalExpenseResponseDto,
+} from './dto/personal-expense-response.dto';
 
 @Controller('personal-expenses')
 @ApiBearerAuth()
@@ -35,6 +41,7 @@ export class PersonalExpensesController {
     name: 'id',
     description: 'ID do fechamento mensal',
   })
+  @ApiCreatedResponse({ type: PersonalExpenseResponseDto })
   create(
     @Param('id') monthlyId: string,
     @CurrentUser() user: { id: string },
@@ -54,6 +61,7 @@ export class PersonalExpensesController {
     name: 'id',
     description: 'ID da despesa pessoal',
   })
+  @ApiOkResponse({ type: PersonalExpenseResponseDto })
   update(
     @Param('id') id: string,
     @CurrentUser() user: { id: string },
@@ -69,6 +77,10 @@ export class PersonalExpensesController {
     name: 'id',
     description: 'ID da despesa pessoal',
   })
+  @ApiOkResponse({
+    description: 'Resultado da exclusão retornado pelo TypeORM.',
+    schema: { example: { raw: [], affected: 1 } },
+  })
   delete(@Param('id') id: string, @CurrentUser() user: { id: string }) {
     return this.personalExpensesService.delete(id, user.id);
   }
@@ -78,6 +90,7 @@ export class PersonalExpensesController {
   @ApiOperation({
     summary: 'Lista todos os tipos de despesas pessoais cadastradas no banco',
   })
+  @ApiOkResponse({ type: ExpenseTypeResponseDto, isArray: true })
   findAllExpenseTypes() {
     return this.personalExpensesService.findAllExpenseTypes();
   }

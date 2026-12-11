@@ -1,8 +1,15 @@
 import { Body, Controller, Post, Res, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { LoginResponseDto } from './dto/login-response.dto';
+import { RefreshResponseDto } from './dto/refresh-response.dto';
 import { CurrentUser } from './decorators/user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
@@ -12,6 +19,7 @@ import { ResendVerificationEmailDto } from './dto/resend-verification-email.dto'
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ConfirmEmailChangeDto } from '../user/dto/confirm-email-change.dto';
+import { MessageResponseDto } from '../../common/dto/message-response.dto';
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -28,7 +36,7 @@ export class AuthController {
 
   @Post('login')
   @ApiOperation({ summary: 'Realiza login e retorna o token JWT' })
-  @ApiOkResponse({ type: LoginResponseDto })
+  @ApiCreatedResponse({ type: LoginResponseDto })
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
@@ -43,6 +51,8 @@ export class AuthController {
   @ApiOperation({
     summary: 'Gera novo par de tokens — invalida o refresh token anterior',
   })
+  @ApiCookieAuth('refreshToken')
+  @ApiCreatedResponse({ type: RefreshResponseDto })
   async refresh(
     @CurrentUser() user: { id: string; email: string; refreshToken: string },
     @Res({ passthrough: true }) res: Response,
@@ -60,7 +70,17 @@ export class AuthController {
 
   @Post('logout')
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout — invalida o refresh token no servidor' })
+  @ApiCreatedResponse({
+    type: MessageResponseDto,
+    examples: {
+      success: {
+        summary: 'Logout realizado',
+        value: { message: 'Logout realizado com sucesso' },
+      },
+    },
+  })
   logout(
     @CurrentUser() user: { id: string },
     @Res({ passthrough: true }) res: Response,
@@ -74,12 +94,35 @@ export class AuthController {
   @ApiOperation({
     summary: 'Confirma o e-mail usando o token recebido no link',
   })
+  @ApiCreatedResponse({
+    type: MessageResponseDto,
+    examples: {
+      success: {
+        summary: 'E-mail confirmado',
+        value: {
+          message: 'E-mail confirmado com sucesso. Você já pode fazer login.',
+        },
+      },
+    },
+  })
   verifyEmailRegistered(@Body() dto: verifyEmailDto) {
     return this.authService.verifyEmailRegistered(dto);
   }
 
   @Post('resend-verification-email')
   @ApiOperation({ summary: 'Reenvia o link de confirmação de e-mail' })
+  @ApiCreatedResponse({
+    type: MessageResponseDto,
+    examples: {
+      success: {
+        summary: 'Solicitação aceita',
+        value: {
+          message:
+            'Se existir uma conta pendente para este e-mail, enviamos uma nova confirmação.',
+        },
+      },
+    },
+  })
   resendVerificationRegisterEmail(@Body() dto: ResendVerificationEmailDto) {
     return this.authService.resendVerificationRegisterEmail(dto);
   }
@@ -88,6 +131,18 @@ export class AuthController {
   @ApiOperation({
     summary:
       'Envia um e-mail de recuperação de senha seguro para o e-mail solicitado',
+  })
+  @ApiCreatedResponse({
+    type: MessageResponseDto,
+    examples: {
+      success: {
+        summary: 'Solicitação aceita',
+        value: {
+          message:
+            'Se o e-mail informado estiver cadastrado, enviamos um link para redefinição de senha.',
+        },
+      },
+    },
   })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
@@ -98,6 +153,18 @@ export class AuthController {
     summary:
       'Aplica a redefinição de senha do usuário usando o token de verificação e a nova senha',
   })
+  @ApiCreatedResponse({
+    type: MessageResponseDto,
+    examples: {
+      success: {
+        summary: 'Senha redefinida',
+        value: {
+          message:
+            'Sua senha foi redefinida com sucesso. Você já pode fazer login com as novas credenciais.',
+        },
+      },
+    },
+  })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
   }
@@ -106,6 +173,17 @@ export class AuthController {
   @ApiOperation({
     summary:
       'Confirma a troca de e-mail usando o token enviado ao novo endereço',
+  })
+  @ApiCreatedResponse({
+    type: MessageResponseDto,
+    examples: {
+      success: {
+        summary: 'E-mail atualizado',
+        value: {
+          message: 'Email da conta atualizado e confirmado com sucesso',
+        },
+      },
+    },
   })
   confirmEmailChange(@Body() dto: ConfirmEmailChangeDto) {
     return this.authService.confirmEmailChange(dto);

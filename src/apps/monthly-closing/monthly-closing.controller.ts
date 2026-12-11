@@ -16,12 +16,18 @@ import { FilterMonthlyClosingDateDto } from './dto/filter-monthly-closing-date.d
 import { UpdateMonthlyClosingDto } from './dto/update-monthly-closing.dto';
 import {
   ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  MonthlyClosingListResponseDto,
+  MonthlyClosingResponseDto,
+} from './dto/monthly-closing-response.dto';
 
 @Controller('monthly-closing')
 @ApiBearerAuth()
@@ -34,6 +40,7 @@ export class MonthlyClosingController {
   @ApiOperation({
     summary: 'Cria fechamento mensal',
   })
+  @ApiCreatedResponse({ type: MonthlyClosingResponseDto })
   create(
     @CurrentUser() user: { id: string },
     @Body() createMonthlyClosingDto: CreateMonthlyClosingDto,
@@ -46,6 +53,7 @@ export class MonthlyClosingController {
   @ApiOperation({
     summary: 'Lista todos os fechementos mensais do usuário de forma paginada',
   })
+  @ApiOkResponse({ type: MonthlyClosingListResponseDto })
   findAll(
     @CurrentUser() user: { id: string },
     @Query() dto: FilterMonthlyClosingDateDto,
@@ -56,6 +64,7 @@ export class MonthlyClosingController {
   @UseGuards(JwtAuthGuard)
   @Get('find-one')
   @ApiOperation({ summary: 'Buca por um mês de fechamento por ID' })
+  @ApiOkResponse({ type: MonthlyClosingResponseDto })
   @ApiQuery({
     name: 'id',
     description: 'ID do fechamento mensal',
@@ -67,6 +76,7 @@ export class MonthlyClosingController {
   @UseGuards(JwtAuthGuard)
   @Patch(':id')
   @ApiOperation({ summary: 'Atualiza mês de fechamento por ID' })
+  @ApiOkResponse({ type: MonthlyClosingResponseDto })
   @ApiParam({
     name: 'id',
     description: 'ID do fechamento mensal',
@@ -83,6 +93,9 @@ export class MonthlyClosingController {
   @Delete(':id')
   @ApiOperation({
     summary: 'Deleta fechamento mensal',
+  })
+  @ApiOkResponse({
+    description: 'Fechamento mensal excluído sem corpo de resposta.',
   })
   @ApiParam({
     name: 'id',

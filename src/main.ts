@@ -34,6 +34,11 @@ async function bootstrap() {
         in: 'header',
         name: 'Authorization',
       })
+      .addCookieAuth(
+        'refresh_token',
+        { type: 'apiKey', in: 'cookie' },
+        'refreshToken',
+      )
       .build();
 
     const document = SwaggerModule.createDocument(app, config);
