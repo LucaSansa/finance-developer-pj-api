@@ -61,9 +61,17 @@ MAIL_SECURE=false
 MAIL_USER=
 MAIL_PASSWORD=
 MAIL_FROM=no-reply@example.local
+
+RABBITMQ_USER=finance
+RABBITMQ_PASSWORD=finance
+RABBITMQ_HOST=rabbitmq
+RABBITMQ_PORT=5672
+REPORTS_DIR=/var/app/reports
 ```
 
-`db` e `mailpit` são os nomes dos serviços acessíveis entre os containers do Docker Compose.
+`db`, `mailpit` e `rabbitmq` são os nomes dos serviços acessíveis entre os
+containers do Docker Compose. As credenciais do RabbitMQ acima são apenas
+para desenvolvimento local; use credenciais próprias em outros ambientes.
 
 As senhas e segredos acima são apenas exemplos para uso local. Substitua os segredos JWT por valores aleatórios diferentes. O `.env` é ignorado pelo Git: não compartilhe nem envie senhas para o repositório.
 
@@ -75,7 +83,10 @@ Confira se `POSTGRES_HOST=db` e `MAIL_HOST=mailpit` estão no `.env` e execute:
 docker compose up --build
 ```
 
-Na primeira execução, o Docker baixa as imagens, instala as dependências e inicia a API, o PostgreSQL, o pgAdmin e o Mailpit. Aguarde a mensagem de inicialização da aplicação. O terminal permanece exibindo os logs; pressione `Ctrl+C` para parar os serviços.
+Na primeira execução, o Docker baixa as imagens, instala as dependências e
+inicia a API, o PostgreSQL, o pgAdmin, o Mailpit, o RabbitMQ e o `report-worker`.
+Aguarde a mensagem de inicialização da aplicação. O terminal permanece
+exibindo os logs; pressione `Ctrl+C` para parar os serviços.
 
 O código do projeto é montado no container e a API executa `start:dev`, com observação de alterações. As dependências ficam em um volume Docker separado de `node_modules` do computador. Quando `package-lock.json` mudar, reconstruir a imagem pode não atualizar as dependências já presentes nesse volume. Com os serviços em execução, atualize-o com:
 
@@ -93,6 +104,7 @@ Reinicie a API se necessário com `docker compose restart api`.
 | Swagger, para consultar e testar as rotas | `http://localhost:3000/docs` |
 | Mailpit, para visualizar e-mails de teste | `http://localhost:8025` |
 | pgAdmin, para administrar o banco | `http://localhost:5050` |
+| RabbitMQ, para acompanhar a fila | `http://localhost:15672` |
 
 O Swagger aparece quando `NODE_ENV=development`. A API não possui uma rota `GET /`, portanto uma resposta `404` em `http://localhost:3000/` não significa necessariamente que ela não iniciou.
 
@@ -132,6 +144,8 @@ docker compose down
 ```
 
 O banco e as dependências permanecem em volumes Docker, inclusive após `docker compose down`. **Não use `docker compose down -v` se quiser preservar os dados**, pois esse comando remove os volumes.
+
+Por padrão, o PostgreSQL usa o volume nomeado `<projeto>_postgres_data`. Se um banco local antigo estiver em outro volume, é possível configurá-lo no `.env` com `POSTGRES_DATA_VOLUME=<nome-do-volume>` e `POSTGRES_DATA_EXTERNAL=true`. Confira o volume e faça backup antes de trocar essa configuração; o volume externo precisa existir. Sem essas variáveis, o Compose usa o volume padrão do projeto.
 
 As variáveis `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` inicializam o banco apenas quando o volume está vazio. Alterá-las no `.env` depois da criação não muda automaticamente o banco existente.
 
@@ -202,6 +216,30 @@ Todas as rotas exigem token de acesso.
 | `PATCH` | `/personal-expenses/:id` | Atualiza a despesa identificada por `id` |
 | `DELETE` | `/personal-expenses/:id` | Exclui a despesa identificada por `id` |
 | `GET` | `/personal-expenses/expense-types` | Lista os tipos de despesas cadastrados |
+
+### Relatórios PDF/CSV
+
+Todas as rotas exigem token de acesso. A geração acontece em segundo plano:
+a API registra o pedido, o `report-worker` o envia à fila RabbitMQ e gera o
+arquivo quando a mensagem chega.
+
+| Método | Rota | Ação |
+| --- | --- | --- |
+| `POST` | `/monthly-closing/:id/reports` | Solicita um PDF ou CSV; o corpo é `{"format":"pdf"}` ou `{"format":"csv"}` |
+| `GET` | `/reports/:id` | Consulta o status do pedido |
+| `GET` | `/reports/:id/download` | Baixa o arquivo quando estiver pronto |
+
+O `POST` retorna `202 Accepted` e o ID do pedido, não o arquivo pronto.
+Consulte o status até ser `completed`. Se continuar `queued`, confira se o
+`report-worker` está ativo:
+
+```bash
+docker compose logs -f report-worker
+```
+
+Se a geração falhar, o pedido fica `failed`; esta versão não tenta gerar o
+mesmo relatório novamente automaticamente. Se o worker parar durante um
+processamento, ao reiniciar ele devolve o pedido interrompido para a fila.
 
 ## Problemas comuns
 

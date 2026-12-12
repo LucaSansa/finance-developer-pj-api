@@ -7,6 +7,7 @@ import { MonthlyClosingModule } from './apps/monthly-closing/monthly-closing.mod
 import { OperacionalPjModule } from './apps/operacional-pj/operacional-pj.module';
 import { PersonalExpensesModule } from './apps/personal-expenses/personal-expenses.module';
 import { InvoiceModule } from './apps/invoice/invoice.module';
+import { ReportsModule } from './apps/reports/reports.module';
 
 const migrationsPath = 'dist/migrations/*{.ts,.js}';
 
@@ -25,7 +26,7 @@ const migrationsPath = 'dist/migrations/*{.ts,.js}';
       password: process.env.POSTGRES_PASSWORD,
       database: process.env.POSTGRES_DB,
       autoLoadEntities: true,
-      synchronize: true,
+      synchronize: false,
       migrations: [migrationsPath],
     }),
     UserModule,
@@ -34,6 +35,7 @@ const migrationsPath = 'dist/migrations/*{.ts,.js}';
     OperacionalPjModule,
     InvoiceModule,
     PersonalExpensesModule,
+    ReportsModule,
   ],
 })
 export class AppModule {}
