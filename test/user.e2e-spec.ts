@@ -5,6 +5,8 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { EmailService } from '../src/apps/email/email.service';
 
+jest.mock('pdfkit', () => jest.fn());
+
 describe('User (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;

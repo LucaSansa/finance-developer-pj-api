@@ -3,6 +3,8 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { EmailService } from '../src/apps/email/email.service';
 
+jest.mock('pdfkit', () => jest.fn());
+
 describe('Migrations (e2e)', () => {
   it('prepares the test database with all migrations applied', async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
