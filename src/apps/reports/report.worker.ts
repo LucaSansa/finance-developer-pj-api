@@ -85,6 +85,7 @@ export class ReportWorker implements OnApplicationShutdown {
       this.queue,
       (message) => {
         if (!message) return this.failProcess('Consumidor RabbitMQ encerrado.');
+        //o consume alterar o registro no banco e gera o arquivo!
         void this.consume(message).catch((error: unknown) =>
           this.failProcess('Falha ao processar mensagem.', error),
         );
@@ -129,11 +130,6 @@ export class ReportWorker implements OnApplicationShutdown {
         lastPublishedAt: null,
       },
     );
-  }
-
-  private failProcess(message: string, error?: unknown): never {
-    this.logger.error(message, error);
-    process.exit(1);
   }
 
   private async publishPending(): Promise<void> {
@@ -238,7 +234,7 @@ export class ReportWorker implements OnApplicationShutdown {
       return;
     }
 
-    //aqui!
+    // busca o registro com id e status processando
     const job = await this.jobs.findOne({
       where: { id: jobId, status: 'processing' },
     });
@@ -248,7 +244,9 @@ export class ReportWorker implements OnApplicationShutdown {
     }
 
     try {
+      // gera o arquivo
       const result = await this.reportGenerator.generate(job);
+      //atualiza o registro referente ao arquivo que foi gerado
       await this.jobs.update(
         { id: job.id, status: 'processing' },
         {
@@ -269,5 +267,10 @@ export class ReportWorker implements OnApplicationShutdown {
 
     // Confirma a mensagem somente depois de salvar o status final no banco.
     this.channel.ack(message);
+  }
+
+  private failProcess(message: string, error?: unknown): never {
+    this.logger.error(message, error);
+    process.exit(1);
   }
 }

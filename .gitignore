@@ -5,8 +5,6 @@
 
 # Markdown docs
 *.md
-!DEPLOY-FRONTEND.md
-
 
 # Logs
 logs
@@ -23,6 +21,7 @@ lerna-debug.log*
 # Tests
 /coverage
 /.nyc_output
+/test/load/
 
 # IDEs and editors
 /.idea

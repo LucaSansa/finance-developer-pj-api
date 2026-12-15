@@ -123,6 +123,7 @@ describe('Geração e armazenamento de relatórios', () => {
 
   it('gera CSV com valores em centavos e proteção para textos de planilha', async () => {
     const closing = Object.assign(new MonthlyClosing(), {
+      amountCollected: 100,
       operacionalPj: Object.assign(new OperacionalPj(), {
         invoice: [Object.assign(new Invoice(), { value: 100 })],
         totalInvoiceTax: 6,
@@ -158,9 +159,20 @@ describe('Geração e armazenamento de relatórios', () => {
     const result = await generator.generate(job);
     const csv = await readFile(join(directory, result.storageKey), 'utf8');
 
-    expect(csv).toContain('nota;;Nota 1;100.00');
-    expect(csv).toContain('custo_pj;imposto;Imposto das notas;6.00');
-    expect(csv).toContain('"\'=2+2 - compra; teste";10.25');
+    expect(csv).toContain('tipo_linha;seção;categoria;descrição;valor');
+    expect(csv).toContain('resumo;Resumo;;Faturamento;100.00');
+    expect(csv).toContain('resumo;Resumo;;Saldo final;82.25');
+    expect(csv).toContain('lançamento;Notas;;Nota 1;100.00');
+    expect(csv).toContain(
+      'lançamento;Custos PJ;Imposto;Imposto das notas;6.00',
+    );
+    expect(csv).toContain('total;Custos PJ;;Total custos PJ;7.50');
+    expect(csv).toContain(
+      'lançamento;Despesas pessoais;Alimentação;"\'=2+2 - compra; teste";10.25',
+    );
+    expect(csv).toContain(
+      'total;Despesas pessoais;;Total despesas pessoais;10.25',
+    );
     expect(findOne).toHaveBeenCalledWith(
       MonthlyClosing,
       expect.objectContaining({
@@ -208,7 +220,16 @@ describe('Geração e armazenamento de relatórios', () => {
     expect(content).toContain(
       `Dados lidos em: ${readDate} (horário de Brasília)`,
     );
+    expect(content[content.indexOf('Total custos PJ') + 1]).toBe(
+      'R$\u00a07,50',
+    );
+    expect(content[content.indexOf('Total despesas pessoais') + 1]).toBe(
+      'R$\u00a010,25',
+    );
     expect(content.indexOf('Notas')).toBeLessThan(content.indexOf('Resumo'));
+    expect(content).not.toContain(
+      'Saldo final é uma visão de fluxo de caixa, não lucro contábil.',
+    );
     expect(content).not.toContain('Após custos PJ');
     expect(content.join(' ')).not.toContain('Alíquota efetiva');
     expect(content).toEqual(

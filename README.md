@@ -151,7 +151,7 @@ As variáveis `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` inicializam o
 
 ## Banco de dados e migrations
 
-Na inicialização, o TypeORM sincroniza as entidades com o banco (`synchronize: true`) e a aplicação executa as migrations encontradas em `dist/migrations`. A compilação gera os arquivos necessários nessa pasta. Essa sincronização pode alterar o esquema e causar perda de dados; a configuração atual é destinada a desenvolvimento.
+O TypeORM usa `synchronize: false`. Na inicialização, a API executa as migrations encontradas em `dist/migrations`; compile a aplicação antes de iniciá-la. As migrations existentes não criam um banco vazio completo.
 
 ## Rotas HTTP
 
@@ -258,7 +258,7 @@ docker compose exec api npm run lint       # ESLint com correção automática
 docker compose exec api npm run build      # compila a aplicação
 ```
 
-O lint usa `--fix` e pode alterar arquivos. Os scripts de teste estão definidos no `package.json`, mas o repositório ainda não possui testes unitários ou configuração de testes end-to-end.
+O lint usa `--fix` e pode alterar arquivos. Os scripts de testes unitários e de integração estão definidos no `package.json`; execute os testes de integração somente contra um banco de teste isolado.
 
 ## Licença
 

@@ -85,12 +85,38 @@ export class ReportGeneratorService {
   }
 
   private csv(closing: MonthlyClosing): string {
-    const rows: string[][] = [['tipo', 'categoria', 'descricao', 'valor']];
+    const rows: string[][] = [
+      ['tipo_linha', 'seção', 'categoria', 'descrição', 'valor'],
+    ];
     const pj = closing.operacionalPj;
+    const revenue = this.cents(closing.amountCollected);
+    const tax = this.cents(pj?.totalInvoiceTax ?? 0);
+    const fee = this.cents(pj?.accountFee ?? 0);
+    const contribution = this.cents(pj?.individualContribution ?? 0);
+    const costs = tax + fee + contribution;
+    const expenses = closing.personalExpense ?? [];
+    const personal = expenses.reduce(
+      (sum, expense) => sum + this.cents(expense.value),
+      0,
+    );
+
+    rows.push(
+      ['resumo', 'Resumo', '', 'Faturamento', this.decimal(revenue)],
+      ['resumo', 'Resumo', '', 'Custos PJ', this.decimal(costs)],
+      ['resumo', 'Resumo', '', 'Despesas pessoais', this.decimal(personal)],
+      [
+        'resumo',
+        'Resumo',
+        '',
+        'Saldo final',
+        this.decimal(revenue - costs - personal),
+      ],
+    );
 
     for (const [index, invoice] of (pj?.invoice ?? []).entries()) {
       rows.push([
-        'nota',
+        'lançamento',
+        'Notas',
         '',
         `Nota ${index + 1}`,
         this.decimal(this.cents(invoice.value)),
@@ -99,28 +125,33 @@ export class ReportGeneratorService {
 
     rows.push(
       [
-        'custo_pj',
-        'imposto',
+        'lançamento',
+        'Custos PJ',
+        'Imposto',
         'Imposto das notas',
-        this.decimal(this.cents(pj?.totalInvoiceTax ?? 0)),
+        this.decimal(tax),
       ],
       [
-        'custo_pj',
-        'taxa_conta',
+        'lançamento',
+        'Custos PJ',
         'Taxa da conta',
-        this.decimal(this.cents(pj?.accountFee ?? 0)),
+        'Taxa da conta',
+        this.decimal(fee),
       ],
       [
-        'custo_pj',
-        'contribuicao',
+        'lançamento',
+        'Custos PJ',
         'Contribuição individual',
-        this.decimal(this.cents(pj?.individualContribution ?? 0)),
+        'Contribuição individual',
+        this.decimal(contribution),
       ],
+      ['total', 'Custos PJ', '', 'Total custos PJ', this.decimal(costs)],
     );
 
-    for (const expense of closing.personalExpense ?? []) {
+    for (const expense of expenses) {
       rows.push([
-        'despesa_pessoal',
+        'lançamento',
+        'Despesas pessoais',
         this.safeText(expense.expenseType.name),
         this.safeText(
           [expense.name, expense.description].filter(Boolean).join(' - '),
@@ -128,6 +159,13 @@ export class ReportGeneratorService {
         this.decimal(this.cents(expense.value)),
       ]);
     }
+    rows.push([
+      'total',
+      'Despesas pessoais',
+      '',
+      'Total despesas pessoais',
+      this.decimal(personal),
+    ]);
 
     return stringify(rows, { delimiter: ';', record_delimiter: '\r\n' });
   }
@@ -158,11 +196,11 @@ export class ReportGeneratorService {
       const left = doc.page.margins.left;
       const width = doc.page.width - left - doc.page.margins.right;
       const bottom = () => doc.page.height - doc.page.margins.bottom;
-      const navy = '#19324d';
-      const text = '#263d53';
-      const muted = '#5c6e7d';
-      const accent = '#087f70';
-      const pale = '#f1f6f7';
+      const ink = '#252a2e';
+      const text = '#3f474d';
+      const muted = '#687178';
+      const rule = '#d7dbde';
+      const pale = '#f3f4f4';
       const lineHeight = 14;
       const period = `${closing.closingDate.slice(5, 7)}/${closing.closingDate.slice(0, 4)}`;
       const readDate = new Intl.DateTimeFormat('pt-BR', {
@@ -180,56 +218,65 @@ export class ReportGeneratorService {
       const section = (title: string, requiredHeight = 65) => {
         ensureSpace(requiredHeight);
         const y = doc.y;
-        doc.font('Helvetica-Bold').fontSize(13).fillColor(navy);
+        doc.font('Helvetica-Bold').fontSize(12).fillColor(ink);
         doc.text(title, left, y, { width });
         doc
-          .moveTo(left, y + 22)
-          .lineTo(left + width, y + 22)
-          .lineWidth(0.7)
-          .strokeColor('#dce6e9')
+          .moveTo(left, y + 20)
+          .lineTo(left + width, y + 20)
+          .lineWidth(0.6)
+          .strokeColor(rule)
           .stroke();
-        doc.y = y + 32;
+        doc.y = y + 29;
       };
       const amountRow = (label: string, value: number, highlight = false) => {
         ensureSpace(30);
         const y = doc.y;
-        if (highlight) {
-          doc.roundedRect(left, y, width, 27, 4).fill(pale);
-        }
         doc
           .font(highlight ? 'Helvetica-Bold' : 'Helvetica')
           .fontSize(10)
-          .fillColor(highlight ? accent : text);
-        doc.text(label, left + 10, y + 7, { width: width - 150 });
+          .fillColor(highlight ? ink : text);
+        doc.text(label, left, y + 7, { width: width - 150 });
         doc.text(this.money(value), left + width - 140, y + 7, {
           width: 130,
           align: 'right',
           lineBreak: false,
         });
+        doc
+          .moveTo(left, y + 27)
+          .lineTo(left + width, y + 27)
+          .lineWidth(0.4)
+          .strokeColor(rule)
+          .stroke();
         doc.y = y + 30;
       };
 
-      doc.rect(0, 0, doc.page.width, 138).fill(navy);
-      doc.rect(left, 36, 34, 3).fill('#42d6bd');
+      doc
+        .moveTo(left, 34)
+        .lineTo(left + width, 34)
+        .lineWidth(1)
+        .strokeColor(ink)
+        .stroke();
       doc
         .font('Helvetica-Bold')
-        .fontSize(20)
-        .fillColor('#ffffff')
-        .text('Relatório de fechamento', left, 49, { width });
+        .fontSize(19)
+        .fillColor(ink)
+        .text('Relatório de fechamento', left, 48, { width });
       doc
         .font('Helvetica')
-        .fontSize(10)
-        .fillColor('#dce9ef')
+        .fontSize(9)
+        .fillColor(text)
         .text(
           `Referência: ${period}   |   Status: ${closing.isClosing ? 'Concluído' : 'Aberto'}`,
           left,
-          85,
+          79,
           { width },
         )
-        .text(`Dados lidos em: ${readDate} (horário de Brasília)`, left, 105, {
+        .fontSize(8)
+        .fillColor(muted)
+        .text(`Dados lidos em: ${readDate} (horário de Brasília)`, left, 96, {
           width,
         });
-      doc.y = 160;
+      doc.y = 124;
 
       section('Notas');
       const invoices = pj?.invoice ?? [];
@@ -249,19 +296,13 @@ export class ReportGeneratorService {
       amountRow('Custos PJ', costs);
       amountRow('Despesas pessoais', personal);
       amountRow('Saldo final', revenue - costs - personal, true);
-      doc.font('Helvetica').fontSize(9).fillColor(muted);
-      doc.text(
-        'Saldo final é uma visão de fluxo de caixa, não lucro contábil.',
-        left + 10,
-        doc.y + 3,
-        { width: width - 20 },
-      );
 
       doc.y += 22;
-      section('Custos PJ', 130);
+      section('Custos PJ', 155);
       amountRow('Imposto', tax);
       amountRow('Taxa da conta', fee);
       amountRow('Contribuição individual', contribution);
+      amountRow('Total custos PJ', costs, true);
 
       doc.y += 14;
       section('Despesas pessoais', 90);
@@ -278,8 +319,8 @@ export class ReportGeneratorService {
 
         const tableHeader = () => {
           const y = doc.y;
-          doc.roundedRect(left, y, width, 27, 3).fill(navy);
-          doc.font('Helvetica-Bold').fontSize(9).fillColor('#ffffff');
+          doc.rect(left, y, width, 25).fill(pale);
+          doc.font('Helvetica-Bold').fontSize(9).fillColor(ink);
           doc.text('Categoria', left + padding, y + 8, {
             width: categoryWidth - padding * 2,
             lineBreak: false,
@@ -293,7 +334,13 @@ export class ReportGeneratorService {
             align: 'right',
             lineBreak: false,
           });
-          doc.y = y + 27;
+          doc
+            .moveTo(left, y + 25)
+            .lineTo(left + width, y + 25)
+            .lineWidth(0.7)
+            .strokeColor(rule)
+            .stroke();
+          doc.y = y + 25;
         };
 
         const wrap = (value: string, maxWidth: number): string[] => {
@@ -345,7 +392,7 @@ export class ReportGeneratorService {
             const count = Math.min(lines - offset, available);
             const height = count * lineHeight + padding * 2;
             const y = doc.y;
-            if (index % 2 === 0) {
+            if (index % 2 === 1) {
               doc.rect(left, y, width, height).fill('#f5f8f9');
             }
             doc.font('Helvetica').fontSize(9).fillColor(text);
@@ -382,6 +429,7 @@ export class ReportGeneratorService {
           }
         }
       }
+      amountRow('Total despesas pessoais', personal, true);
       doc.end();
       await finished;
     } catch (error) {
