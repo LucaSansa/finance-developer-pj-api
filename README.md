@@ -108,7 +108,7 @@ Reinicie a API se necessário com `docker compose restart api`.
 
 O Swagger aparece quando `NODE_ENV=development`. A API não possui uma rota `GET /`, portanto uma resposta `404` em `http://localhost:3000/` não significa necessariamente que ela não iniciou.
 
-O Mailpit captura os e-mails localmente; ele não os entrega a endereços reais. Os links nos e-mails apontam para `FRONTEND_URL`, portanto é necessário ter o frontend correspondente em execução para concluir os fluxos por ele. O CORS da API aceita atualmente `http://localhost:5173` com credenciais; alterar `FRONTEND_URL` não altera a origem permitida pelo CORS.
+O Mailpit captura os e-mails localmente; ele não os entrega a endereços reais. Os links nos e-mails apontam para `FRONTEND_URL`, portanto é necessário ter o frontend correspondente em execução para concluir os fluxos por ele. O CORS da API aceita atualmente `https://app.financepj.com.br` com credenciais; alterar `FRONTEND_URL` não altera a origem permitida pelo CORS.
 
 Para entrar no pgAdmin local, use `admin@admin.com` e senha `admin`. Ao registrar o servidor de banco no pgAdmin, informe o host `db`, porta `5432`, e o usuário, senha e nome do banco definidos no `.env`. Essas credenciais do pgAdmin são apenas para desenvolvimento.
 
@@ -151,7 +151,13 @@ As variáveis `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` inicializam o
 
 ## Banco de dados e migrations
 
-O TypeORM usa `synchronize: false`. Na inicialização, a API executa as migrations encontradas em `dist/migrations`; compile a aplicação antes de iniciá-la. As migrations existentes não criam um banco vazio completo.
+Na inicialização, a aplicação executa as migrations encontradas em `dist/migrations`. A compilação gera os arquivos necessários nessa pasta. A sincronização automática das entidades está desativada (`synchronize: false`).
+
+As migrations existentes não criam um banco vazio completo.
+
+O pipeline cria um PostgreSQL temporário no GitHub Actions, prepara sua estrutura com `test/schema-inicial.sql` e executa as migrations antes dos testes de integração. O banco é descartado ao final e não usa o banco nem o `.env` da VPS. O SQL inicial é exclusivo dos testes e representa as entidades no momento de sua criação; ele precisa ser comparado ao esquema de produção antes de ser considerado uma cópia fiel.
+
+Mantenha `test/schema-inicial.sql` congelado ao criar migrations futuras: elas serão executadas sobre essa estrutura inicial. Atualizações de dados existentes precisam de testes específicos com dados representativos, pois o banco temporário começa sem dados de usuários.
 
 ## Rotas HTTP
 
@@ -258,7 +264,7 @@ docker compose exec api npm run lint       # ESLint com correção automática
 docker compose exec api npm run build      # compila a aplicação
 ```
 
-O lint usa `--fix` e pode alterar arquivos. Os scripts de testes unitários e de integração estão definidos no `package.json`; execute os testes de integração somente contra um banco de teste isolado.
+O lint usa `--fix` e pode alterar arquivos. O pipeline executa os testes unitários e de integração antes do deploy. Os testes de integração limpam tabelas: use sempre um banco de teste separado, nunca o de produção.
 
 ## Licença
 
