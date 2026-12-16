@@ -18,7 +18,10 @@ async function bootstrap() {
   );
 
   app.enableCors({
-    origin: 'https://app.financepj.com.br',
+    origin:
+      process.env.NODE_ENV === 'development'
+        ? ['http://localhost:5173', 'https://app.financepj.com.br']
+        : 'https://app.financepj.com.br',
     credentials: true,
   });
 

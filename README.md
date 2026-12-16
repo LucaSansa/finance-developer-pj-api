@@ -1,43 +1,81 @@
 # Finance Developer PJ API
 
-API REST para apoiar o controle financeiro de profissionais que atuam como pessoa jurídica (PJ). O projeto permite gerenciar conta e autenticação, fechamentos mensais, despesas pessoais e dados operacionais PJ associados aos fechamentos.
+## Visão geral
 
-> **Status:** em desenvolvimento.
+API REST para apoiar o controle financeiro de profissionais que atuam como pessoa jurídica (PJ). O projeto reúne dados de faturamento, custos operacionais e despesas pessoais em fechamentos mensais, com autenticação de usuários e geração assíncrona de relatórios. A interface web está disponível no [Finance PJ Frontend](https://github.com/LucaSansa/finance-developer-pj-api-front).
 
-## Funcionalidades disponíveis
+## Objetivos
 
-- Cadastro de usuário com CNPJ, perfil e percentual de imposto.
-- Login com token de acesso JWT e refresh token armazenado em cookie `HttpOnly`.
-- Confirmação de e-mail, reenvio da confirmação e recuperação de senha por e-mail.
-- Solicitação e confirmação de alteração do e-mail, além de alteração de senha.
-- Consulta e atualização do perfil do usuário autenticado.
-- Criação, consulta paginada, atualização e exclusão de fechamentos mensais.
-- Inclusão, atualização e exclusão de dados operacionais PJ vinculados a um fechamento mensal.
-- Inclusão, atualização e exclusão de despesas pessoais vinculadas a um fechamento mensal, além da consulta dos tipos de despesa cadastrados.
+- Centralizar informações financeiras PJ e pessoais por período mensal.
+- Calcular valores derivados do faturamento, como impostos sobre notas.
+- Permitir que cada usuário consulte e altere somente os próprios dados.
+- Gerar relatórios PDF e CSV sem manter a requisição HTTP aberta durante o processamento.
 
-**Modelo de dados:** `Invoice` participa do modelo de dados, mas ainda não possui rotas HTTP para gerenciamento de faturas.
+## Funcionalidades implementadas
+
+- Cadastro de usuário com validação de e-mail e CNPJ e confirmação por e-mail; o perfil permite informar um percentual de imposto.
+- Autenticação com access token JWT e refresh token em cookie `HttpOnly`, além de logout e renovação de tokens.
+- Recuperação de senha, alteração de senha e solicitação/confirmação de alteração de e-mail.
+- Consulta e atualização do perfil autenticado.
+- Criação, consulta paginada com filtros de data, atualização e exclusão de fechamentos mensais.
+- Registro e atualização dos dados operacionais do PJ, incluindo notas fiscais e cálculo do imposto total.
+- Registro, atualização e exclusão de despesas pessoais associadas a um fechamento; consulta dos tipos de despesa disponíveis.
+- Solicitação assíncrona de relatórios PDF ou CSV, consulta do estado e download do arquivo enquanto disponível.
+
+`Invoice` faz parte do modelo de dados e as notas são incluídas nos dados operacionais do fechamento. Não há endpoints independentes de CRUD de faturas. Os módulos `email` e `invoice` também não oferecem recursos HTTP de gerenciamento próprios.
 
 ## Tecnologias
 
-- Node.js 20 (versão usada pela imagem do Docker).
-- TypeScript e NestJS 11.
-- PostgreSQL 15 e TypeORM.
-- JWT e Passport para autenticação.
-- Nodemailer para envio de e-mails.
-- Swagger para documentação interativa em desenvolvimento.
+| Tecnologia | Papel no projeto |
+| --- | --- |
+| Node.js 20 | Runtime da API e do worker; versão usada pela imagem Docker e pelo workflow de CI. |
+| TypeScript | Linguagem da aplicação. |
+| NestJS 11 | Framework HTTP, módulos, injeção de dependências e composição dos serviços. |
+| PostgreSQL 15 | Persistência relacional. |
+| TypeORM | Entidades, repositórios, transações e execução de migrations. |
+| Passport, `passport-jwt` e `@nestjs/jwt` | Estratégias e emissão/validação dos tokens JWT. |
+| `bcrypt` | Hash e comparação de senhas. |
+| `class-validator` e `class-transformer` | Validação e transformação dos DTOs recebidos pela API. |
+| Nodemailer | Envio de mensagens de confirmação, recuperação e alteração de e-mail. |
+| RabbitMQ (`amqplib`) | Fila de trabalho para a geração de relatórios. |
+| PDFKit e `csv-stringify` | Geração de arquivos PDF e CSV. |
+| Swagger | Documentação interativa em `/docs` quando `NODE_ENV=development`. |
+| Jest e Supertest | Testes unitários e de integração HTTP. |
+| Docker Compose, Mailpit e pgAdmin | Ambiente local com serviços auxiliares para e-mail e banco. |
+
+## Organização e conceitos aplicados
+
+- **Módulos por domínio:** `user`, `auth`, `monthly-closing`, `operacional-pj`, `personal-expenses` e `reports` mantêm seus controladores, serviços, DTOs e entidades próximos. `AppModule` reúne esses módulos.
+- **Separação de responsabilidades e injeção de dependências:** controllers definem a interface HTTP, serviços concentram os fluxos de negócio, entidades representam dados persistidos e o TypeORM fornece a camada de persistência. Há repositórios específicos em alguns domínios; outros serviços injetam diretamente os repositórios do TypeORM. A estrutura não impõe uma camada de repositório uniforme a todo o código.
+- **Transações:** criação, atualização e exclusão de fechamentos coordenam alterações relacionadas com `QueryRunner` e transações para preservar a consistência entre fechamento, dados operacionais, notas e despesas.
+- **Validação de entrada:** um `ValidationPipe` global transforma os valores recebidos e aplica `whitelist`; os DTOs usam regras de `class-validator`, incluindo formato de data, paginação, percentuais e campos obrigatórios.
+- **Autenticação e proteção de dados:** rotas privadas usam guards JWT. O refresh token é enviado em cookie `HttpOnly`; seu hash é armazenado para rotação e invalidação. Senhas são armazenadas com bcrypt e os serviços restringem operações aos registros pertencentes ao usuário autenticado.
+- **Tratamento de erros:** os serviços lançam exceções NestJS específicas, como `BadRequestException`, `UnauthorizedException`, `ConflictException` e `NotFoundException`, convertidas em respostas HTTP pelo framework.
+- **Processamento assíncrono:** pedidos de relatório são persistidos no banco e publicados em uma fila RabbitMQ por um worker separado. O worker consome um pedido por vez, atualiza seu estado e grava o arquivo em armazenamento local compartilhado pelos containers.
+- **Persistência controlada por migrations:** `synchronize` está desativado; a inicialização da API executa as migrations configuradas, incluindo a criação do esquema inicial.
+
+Essa organização aplica separação de responsabilidades e injeção de dependências, sem afirmar conformidade integral com os princípios SOLID: os serviços ainda dependem de classes concretas e de recursos do TypeORM.
 
 ## Pré-requisitos
 
-- Docker e Docker Compose.
-- As portas `3000`, `5432`, `5050`, `1025` e `8025` devem estar livres para executar todos os serviços do Compose.
+- Git.
+- Docker Engine e Docker Compose (plugin `docker compose`).
+- Portas `3000`, `5432`, `5050`, `1025`, `8025`, `5672` e `15672` livres para todos os serviços locais.
 
-## Executando o projeto
+O fluxo documentado abaixo usa Docker Compose. O container da API instala as dependências com `npm ci` e compila o projeto durante a construção da imagem.
 
-Após clonar o repositório, execute os comandos abaixo na raiz do projeto.
+## Configuração e execução local
 
-### 1. Configure as variáveis de ambiente
+### 1. Obtenha o código e configure o ambiente
 
-Crie um arquivo chamado `.env` na raiz do projeto e copie o exemplo abaixo:
+Clone o repositório e entre na pasta do projeto:
+
+```bash
+git clone https://github.com/LucaSansa/finance-developer-pj-api.git
+cd finance-developer-pj-api
+```
+
+Crie `.env` na raiz do repositório com as variáveis abaixo:
 
 ```env
 NODE_ENV=development
@@ -50,9 +88,9 @@ POSTGRES_USER=finance
 POSTGRES_PASSWORD=finance
 POSTGRES_DB=finance_developer_pj
 
-JWT_ACCESS_SECRET=troque-por-um-segredo-aleatorio-forte
+JWT_ACCESS_SECRET=defina-um-segredo-aleatorio-forte
 JWT_ACCESS_EXPIRES_IN=15m
-JWT_REFRESH_SECRET=use-outro-segredo-aleatorio-forte
+JWT_REFRESH_SECRET=defina-outro-segredo-aleatorio-forte
 JWT_REFRESH_EXPIRES_IN=1d
 
 MAIL_HOST=mailpit
@@ -69,203 +107,311 @@ RABBITMQ_PORT=5672
 REPORTS_DIR=/var/app/reports
 ```
 
-`db`, `mailpit` e `rabbitmq` são os nomes dos serviços acessíveis entre os
-containers do Docker Compose. As credenciais do RabbitMQ acima são apenas
-para desenvolvimento local; use credenciais próprias em outros ambientes.
+`db`, `mailpit` e `rabbitmq` são nomes de serviços acessíveis dentro da rede do Compose. As credenciais acima são apenas para desenvolvimento local. Gere segredos JWT próprios e diferentes; não use os valores de exemplo em outros ambientes. O `.env` é ignorado pelo Git.
 
-As senhas e segredos acima são apenas exemplos para uso local. Substitua os segredos JWT por valores aleatórios diferentes. O `.env` é ignorado pelo Git: não compartilhe nem envie senhas para o repositório.
+`FRONTEND_URL` é usado nos links enviados por e-mail. O CORS configurado em [src/main.ts](./src/main.ts) permite `http://localhost:5173` e `https://app.financepj.com.br` em desenvolvimento; fora desse ambiente, permite apenas `https://app.financepj.com.br`. Alterar `FRONTEND_URL` não altera a lista de origens do CORS.
 
-### 2. Inicie o projeto
+### 2. Inicie os serviços
 
-Confira se `POSTGRES_HOST=db` e `MAIL_HOST=mailpit` estão no `.env` e execute:
+Para iniciar a aplicação e os serviços:
 
 ```bash
 docker compose up --build
 ```
 
-Na primeira execução, o Docker baixa as imagens, instala as dependências e
-inicia a API, o PostgreSQL, o pgAdmin, o Mailpit, o RabbitMQ e o `report-worker`.
-Aguarde a mensagem de inicialização da aplicação. O terminal permanece
-exibindo os logs; pressione `Ctrl+C` para parar os serviços.
+O Compose constrói a imagem, instala as dependências com `npm ci` e inicia PostgreSQL, pgAdmin, Mailpit, RabbitMQ, API e `report-worker`. A API roda em modo de desenvolvimento com observação de alterações. Durante a inicialização, ela executa as migrations pendentes antes de começar a receber requisições. Aguarde a inicialização; use `Ctrl+C` para parar os serviços.
 
-O código do projeto é montado no container e a API executa `start:dev`, com observação de alterações. As dependências ficam em um volume Docker separado de `node_modules` do computador. Quando `package-lock.json` mudar, reconstruir a imagem pode não atualizar as dependências já presentes nesse volume. Com os serviços em execução, atualize-o com:
-
-```bash
-docker compose exec api npm ci
-```
-
-Reinicie a API se necessário com `docker compose restart api`.
-
-### 3. Acesse e teste
-
-| Serviço | Endereço |
-| --- | --- |
-| API | `http://localhost:3000` |
-| Swagger, para consultar e testar as rotas | `http://localhost:3000/docs` |
-| Mailpit, para visualizar e-mails de teste | `http://localhost:8025` |
-| pgAdmin, para administrar o banco | `http://localhost:5050` |
-| RabbitMQ, para acompanhar a fila | `http://localhost:15672` |
-
-O Swagger aparece quando `NODE_ENV=development`. A API não possui uma rota `GET /`, portanto uma resposta `404` em `http://localhost:3000/` não significa necessariamente que ela não iniciou.
-
-O Mailpit captura os e-mails localmente; ele não os entrega a endereços reais. Os links nos e-mails apontam para `FRONTEND_URL`, portanto é necessário ter o frontend correspondente em execução para concluir os fluxos por ele. O CORS da API aceita atualmente `https://app.financepj.com.br` com credenciais; alterar `FRONTEND_URL` não altera a origem permitida pelo CORS.
-
-Para entrar no pgAdmin local, use `admin@admin.com` e senha `admin`. Ao registrar o servidor de banco no pgAdmin, informe o host `db`, porta `5432`, e o usuário, senha e nome do banco definidos no `.env`. Essas credenciais do pgAdmin são apenas para desenvolvimento.
-
-### Exemplo de teste pelo Swagger
-
-1. Abra `http://localhost:3000/docs`, expanda `POST /users` e clique em **Try it out**.
-2. Preencha o corpo com nome, CNPJ válido com 14 dígitos, e-mail e senha de 8 a 12 caracteres com letras maiúsculas e minúsculas, número e símbolo. Clique em **Execute**.
-3. Abra o Mailpit em `http://localhost:8025` e encontre o e-mail de confirmação. Copie apenas o valor após `token=` no link, sem compartilhá-lo.
-4. No Swagger, execute `POST /auth/verify-email` com `{"token":"COLE_O_TOKEN_AQUI"}`. Isso permite testar a confirmação mesmo sem iniciar o frontend.
-5. Execute `POST /auth/login` com o e-mail e a senha cadastrados. Copie o `access_token` retornado e use **Authorize** no Swagger para testar uma rota protegida, como `GET /users/me`.
-
-O CNPJ e o e-mail precisam ser válidos e ainda não cadastrados no banco local. O login só é permitido após a confirmação do e-mail.
-
-## Parar, reiniciar e consultar logs
-
-Para executar todos os serviços em segundo plano:
+Para iniciar em segundo plano:
 
 ```bash
 docker compose up -d --build
-```
-
-Para consultar o estado e os logs da API:
-
-```bash
 docker compose ps
 docker compose logs -f api
 ```
 
-Pressione `Ctrl+C` para deixar de acompanhar os logs. Para parar e remover os containers:
+Se o `package-lock.json` mudar e o volume de dependências já existir, atualize as dependências no container:
 
 ```bash
-docker compose down
+docker compose exec api npm ci
+docker compose restart api
 ```
 
-O banco e as dependências permanecem em volumes Docker, inclusive após `docker compose down`. **Não use `docker compose down -v` se quiser preservar os dados**, pois esse comando remove os volumes.
+### 3. Acesse os serviços
 
-Por padrão, o PostgreSQL usa o volume nomeado `<projeto>_postgres_data`. Se um banco local antigo estiver em outro volume, é possível configurá-lo no `.env` com `POSTGRES_DATA_VOLUME=<nome-do-volume>` e `POSTGRES_DATA_EXTERNAL=true`. Confira o volume e faça backup antes de trocar essa configuração; o volume externo precisa existir. Sem essas variáveis, o Compose usa o volume padrão do projeto.
+| Serviço | Endereço |
+| --- | --- |
+| API | `http://localhost:3000` |
+| Swagger (apenas em desenvolvimento) | `http://localhost:3000/docs` |
+| Mailpit | `http://localhost:8025` |
+| pgAdmin | `http://localhost:5050` |
+| RabbitMQ Management | `http://localhost:15672` |
 
-As variáveis `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` inicializam o banco apenas quando o volume está vazio. Alterá-las no `.env` depois da criação não muda automaticamente o banco existente.
+A API não define uma rota `GET /`; portanto, uma resposta `404` nesse caminho não indica, por si só, falha na inicialização. O Mailpit captura mensagens localmente e não as entrega a endereços reais. Para completar os fluxos pelos links enviados, execute também um frontend configurado para `FRONTEND_URL`; alternativamente, use os endpoints de confirmação no Swagger.
 
-## Banco de dados e migrations
+No pgAdmin local, o Compose define `admin@admin.com` / `admin`. Ao registrar o servidor, use `db` como host, `5432` como porta e as credenciais PostgreSQL configuradas no `.env`.
 
-Na inicialização, a aplicação executa as migrations encontradas em `dist/migrations`. A compilação gera os arquivos necessários nessa pasta. A sincronização automática das entidades está desativada (`synchronize: false`).
+### Exemplo: cadastro e autenticação
 
-As migrations existentes não criam um banco vazio completo.
+1. No Swagger, envie `POST /users` com nome, CNPJ válido de 14 dígitos, e-mail e senha de 8 a 12 caracteres que contenha maiúscula, minúscula, número e símbolo.
+2. Consulte o e-mail de confirmação no Mailpit. Extraia o valor do parâmetro `token` do link.
+3. Envie `POST /auth/verify-email` com `{"token":"<token recebido>"}`.
+4. Envie `POST /auth/login` com o e-mail e a senha cadastrados. A resposta inclui `access_token`; o refresh token é enviado no cookie `refresh_token`.
+5. Use o access token como `Authorization: Bearer <access_token>` para chamar uma rota protegida, por exemplo `GET /users/me`.
 
-O pipeline cria um PostgreSQL temporário no GitHub Actions, prepara sua estrutura com `test/schema-inicial.sql` e executa as migrations antes dos testes de integração. O banco é descartado ao final e não usa o banco nem o `.env` da VPS. O SQL inicial é exclusivo dos testes e representa as entidades no momento de sua criação; ele precisa ser comparado ao esquema de produção antes de ser considerado uma cópia fiel.
+O CNPJ e o e-mail precisam ser válidos e ainda não cadastrados. O login exige que o e-mail tenha sido confirmado.
 
-Mantenha `test/schema-inicial.sql` congelado ao criar migrations futuras: elas serão executadas sobre essa estrutura inicial. Atualizações de dados existentes precisam de testes específicos com dados representativos, pois o banco temporário começa sem dados de usuários.
+## Banco de dados
 
-## Rotas HTTP
+A aplicação conecta ao PostgreSQL usando `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB`. No Compose local, o host deve ser `db`. O volume persistente padrão é nomeado pelo projeto Compose; pode-se definir `POSTGRES_DATA_VOLUME` e `POSTGRES_DATA_EXTERNAL=true` para apontar a um volume externo já existente. Nesse caso, confirme o nome e faça backup antes de iniciar. O volume externo precisa existir.
 
-As rotas protegidas exigem o token de acesso no cabeçalho `Authorization: Bearer <token>`. Os formatos dos corpos e das respostas podem ser consultados no Swagger.
+O TypeORM carrega as entidades dos módulos, mantém `synchronize: false` e executa as migrations em [src/migrations/](./src/migrations/) na inicialização da API. Em um banco vazio, elas criam o esquema inicial, inserem tipos de despesas padrão e criam a tabela de pedidos de relatório.
+
+As relações principais do modelo são:
+
+- `user`: possui vários fechamentos mensais.
+- `monthly_closing`: pertence a um usuário e pode ter um registro operacional PJ e várias despesas pessoais.
+- `operacional_pj`: pertence a um fechamento e pode conter várias notas em `invoice`.
+- `personal_expense`: pertence a um fechamento e referencia um `expense_type`.
+- `report_job`: registra o pedido de relatório, seu usuário, fechamento e estado de processamento.
+
+Valores monetários usados pelas entidades financeiras são convertidos entre reais na API e centavos inteiros no banco. O percentual de imposto do usuário é armazenado como decimal.
+
+As variáveis `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` inicializam um volume PostgreSQL vazio. Alterá-las depois não modifica as credenciais ou o banco já criado. `docker compose down` preserva os volumes; evite `docker compose down -v` se quiser conservar dados.
+
+## Endpoints
+
+As rotas privadas abaixo exigem `Authorization: Bearer <access_token>`, salvo quando indicado que usam cookie. Corpos e formatos completos estão descritos no Swagger em desenvolvimento.
 
 ### Autenticação — `/auth`
 
-| Método | Rota | Acesso |
+| Método | Rota | Acesso e finalidade |
 | --- | --- | --- |
-| `POST` | `/auth/login` | Público |
-| `POST` | `/auth/refresh` | Refresh token no cookie `refresh_token` |
-| `POST` | `/auth/logout` | Token de acesso |
-| `POST` | `/auth/verify-email` | Público |
-| `POST` | `/auth/resend-verification-email` | Público |
-| `POST` | `/auth/forgot-password` | Público |
-| `POST` | `/auth/reset-password` | Público |
-| `POST` | `/auth/confirm-email-change` | Público |
-
-O login retorna os dados do usuário e o token de acesso; o refresh token é enviado em cookie `HttpOnly`.
+| `POST` | `/auth/login` | Público; recebe `email` e `password` e emite access token e cookie de refresh. |
+| `POST` | `/auth/refresh` | Cookie `refresh_token`; rotaciona os tokens. |
+| `POST` | `/auth/logout` | Access token; invalida o refresh token e limpa o cookie. |
+| `POST` | `/auth/verify-email` | Público; recebe `token` de confirmação. |
+| `POST` | `/auth/resend-verification-email` | Público; recebe `email` e solicita nova confirmação. |
+| `POST` | `/auth/forgot-password` | Público; recebe `email` e solicita link de recuperação. |
+| `POST` | `/auth/reset-password` | Público; recebe `token` e nova senha em `password`. |
+| `POST` | `/auth/confirm-email-change` | Público; recebe `token` enviado ao novo e-mail. |
 
 ### Usuários — `/users`
 
-| Método | Rota | Acesso |
+| Método | Rota | Acesso e finalidade |
 | --- | --- | --- |
-| `POST` | `/users` | Público |
-| `PATCH` | `/users` | Token de acesso |
-| `GET` | `/users/me` | Token de acesso |
-| `POST` | `/users/me/email-change` | Token de acesso |
-| `POST` | `/users/change-password` | Token de acesso |
-
-No cadastro, uma falha no envio do e-mail de confirmação desfaz a criação do usuário; nesse caso, é possível tentar o cadastro novamente. Se o envio for aceito, mas a mensagem não chegar, use a rota de reenvio de confirmação.
+| `POST` | `/users` | Público; recebe `name`, `cnpj`, `email` e `password` e inicia confirmação de e-mail. |
+| `PATCH` | `/users` | Access token; atualiza `name`, `cnpj` e/ou `taxPercentage`. |
+| `GET` | `/users/me` | Access token; consulta o perfil autenticado. |
+| `POST` | `/users/me/email-change` | Access token; recebe o novo endereço em `email`. |
+| `POST` | `/users/change-password` | Access token; recebe `currentPassword` e `newPassword`. |
 
 ### Fechamentos mensais — `/monthly-closing`
 
-Todas as rotas exigem token de acesso.
+Todas as rotas exigem access token.
 
-| Método | Rota | Ação |
+| Método | Rota | Parâmetros / finalidade |
 | --- | --- | --- |
-| `POST` | `/monthly-closing` | Cria um fechamento mensal |
-| `GET` | `/monthly-closing/find-all` | Lista os fechamentos do usuário com paginação e filtros |
-| `GET` | `/monthly-closing/find-one?id=<id>` | Consulta um fechamento por ID |
-| `PATCH` | `/monthly-closing/:id` | Atualiza um fechamento |
-| `DELETE` | `/monthly-closing/:id` | Exclui um fechamento |
+| `POST` | `/monthly-closing` | Cria fechamento. Recebe `closingDate` e pode incluir `taxPercentage`, `operacionalPj` e `personalExpense`. |
+| `GET` | `/monthly-closing/find-all` | Lista com `page`, `limit`, `startDate` e `endDate` opcionais. Datas no formato `YYYY-MM-DD`. |
+| `GET` | `/monthly-closing/find-one?id=<id>` | Consulta pelo ID na query string. |
+| `PATCH` | `/monthly-closing/:id` | Atualiza o fechamento identificado pelo parâmetro `id`. |
+| `DELETE` | `/monthly-closing/:id` | Exclui logicamente o fechamento do usuário autenticado. |
 
-### Operacional PJ — `/operacional-pj`
+Na criação ou atualização, informe `taxPercentage` se não houver percentual cadastrado no perfil. Ao atualizar, os campos `operacionalPj.invoice` e `personalExpense`, quando enviados, substituem as respectivas listas existentes; listas vazias removem os itens.
 
-Todas as rotas exigem token de acesso.
+Exemplo de consulta paginada:
 
-| Método | Rota | Ação |
+```http
+GET /monthly-closing/find-all?page=1&limit=10&startDate=2025-01-01&endDate=2025-01-31
+Authorization: Bearer <access_token>
+```
+
+Exemplo de criação de fechamento com uma nota:
+
+```bash
+curl -X POST http://localhost:3000/monthly-closing \
+  -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "closingDate": "2025-01-31",
+    "taxPercentage": 10,
+    "operacionalPj": {
+      "invoice": [{ "value": 1000 }]
+    }
+  }'
+```
+
+### Dados operacionais PJ — `/operacional-pj`
+
+Todas as rotas exigem access token. No `POST`, `:id` é o ID do fechamento mensal; no `PATCH` e `DELETE`, `:id` é o ID do registro operacional.
+
+| Método | Rota | Finalidade |
 | --- | --- | --- |
-| `POST` | `/operacional-pj/:id` | Cria dados operacionais para o fechamento mensal identificado por `id` |
-| `PATCH` | `/operacional-pj/:id` | Atualiza os dados operacionais identificados por `id` |
-| `DELETE` | `/operacional-pj/:id` | Exclui os dados operacionais identificados por `id` |
+| `POST` | `/operacional-pj/:id` | Cria dados operacionais para um fechamento. |
+| `PATCH` | `/operacional-pj/:id` | Atualiza um registro operacional. |
+| `DELETE` | `/operacional-pj/:id` | Exclui um registro operacional. |
 
 ### Despesas pessoais — `/personal-expenses`
 
-Todas as rotas exigem token de acesso.
+Todas as rotas exigem access token. Em `POST`, `:id` identifica o fechamento mensal; em `PATCH` e `DELETE`, identifica a despesa.
 
-| Método | Rota | Ação |
+| Método | Rota | Finalidade |
 | --- | --- | --- |
-| `POST` | `/personal-expenses/:id` | Cria uma despesa para o fechamento mensal identificado por `id` |
-| `PATCH` | `/personal-expenses/:id` | Atualiza a despesa identificada por `id` |
-| `DELETE` | `/personal-expenses/:id` | Exclui a despesa identificada por `id` |
-| `GET` | `/personal-expenses/expense-types` | Lista os tipos de despesas cadastrados |
+| `POST` | `/personal-expenses/:id` | Cria despesa com `name`, `value`, `expenseTypeId` e `description` opcional. |
+| `PATCH` | `/personal-expenses/:id` | Atualiza uma despesa. |
+| `DELETE` | `/personal-expenses/:id` | Exclui uma despesa. |
+| `GET` | `/personal-expenses/expense-types` | Lista os tipos de despesa cadastrados. |
 
-### Relatórios PDF/CSV
+### Relatórios — PDF e CSV
 
-Todas as rotas exigem token de acesso. A geração acontece em segundo plano:
-a API registra o pedido, o `report-worker` o envia à fila RabbitMQ e gera o
-arquivo quando a mensagem chega.
+Todas as rotas exigem access token. O corpo da solicitação de relatório aceita `{"format":"pdf"}` ou `{"format":"csv"}`.
 
-| Método | Rota | Ação |
+| Método | Rota | Finalidade |
 | --- | --- | --- |
-| `POST` | `/monthly-closing/:id/reports` | Solicita um PDF ou CSV; o corpo é `{"format":"pdf"}` ou `{"format":"csv"}` |
-| `GET` | `/reports/:id` | Consulta o status do pedido |
-| `GET` | `/reports/:id/download` | Baixa o arquivo quando estiver pronto |
+| `POST` | `/monthly-closing/:id/reports` | Solicita relatório do fechamento; retorna `202 Accepted` e o ID do pedido. |
+| `GET` | `/reports/:id` | Consulta estado, formato e disponibilidade do relatório. |
+| `GET` | `/reports/:id/download` | Baixa o arquivo quando estiver concluído e não expirado. |
 
-O `POST` retorna `202 Accepted` e o ID do pedido, não o arquivo pronto.
-Consulte o status até ser `completed`. Se continuar `queued`, confira se o
-`report-worker` está ativo:
+Exemplo de solicitação de relatório PDF:
+
+```bash
+curl -X POST 'http://localhost:3000/monthly-closing/<closing_id>/reports' \
+  -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"format":"pdf"}'
+```
+
+O processamento é assíncrono: consulte o estado até `completed` e use o endpoint de download. Os arquivos expiram após 24 horas. Se o estado permanecer `queued`, confira o worker:
 
 ```bash
 docker compose logs -f report-worker
 ```
 
-Se a geração falhar, o pedido fica `failed`; esta versão não tenta gerar o
-mesmo relatório novamente automaticamente. Se o worker parar durante um
-processamento, ao reiniciar ele devolve o pedido interrompido para a fila.
+Uma falha de geração marca o pedido como `failed`; não há nova tentativa automática nesta versão. Ao reiniciar, o worker reencaminha pedidos que ficaram em `processing`.
 
-## Problemas comuns
+## Testes e qualidade
 
-- **Porta já em uso:** pare o programa que está usando a porta indicada no erro ou ajuste a configuração correspondente.
-- **A API não conecta ao banco ou ao Mailpit:** confira se os serviços estão ativos com `docker compose ps` e se os hosts no `.env` são `db` e `mailpit`.
-- **Erro depois de alterar as credenciais do PostgreSQL:** lembre-se de que o volume existente mantém as credenciais iniciais. Não apague o volume sem antes decidir como preservar os dados.
-- **Dependências ausentes no container:** com a API iniciada, execute `docker compose exec api npm ci` e reinicie o serviço.
-- **Swagger não abre:** confira os logs da API e se `NODE_ENV=development` está definido.
-
-## Lint e build
-
-Com os serviços em execução, os scripts do `package.json` podem ser executados no container da API:
+Para executar os testes fora dos containers da aplicação, use Node.js 20 e npm e instale as dependências na raiz do projeto:
 
 ```bash
-docker compose exec api npm run lint       # ESLint com correção automática
-docker compose exec api npm run build      # compila a aplicação
+npm ci
 ```
 
-O lint usa `--fix` e pode alterar arquivos. O pipeline executa os testes unitários e de integração antes do deploy. Os testes de integração limpam tabelas: use sempre um banco de teste separado, nunca o de produção.
+Testes unitários:
+
+```bash
+npm test -- --runInBand
+```
+
+### Testes de integração
+
+Os testes e2e usam PostgreSQL e **truncam tabelas**. Nunca os execute contra produção ou um banco com dados que precisem ser preservados. O exemplo abaixo cria um banco descartável separado, acessível somente pela máquina local. A porta `55432` e o nome do container precisam estar livres:
+
+```bash
+docker run -d --rm --name finance-pj-test-db \
+  -e POSTGRES_USER=finance_test \
+  -e POSTGRES_PASSWORD=finance_test \
+  -e POSTGRES_DB=finance_test \
+  -p 127.0.0.1:55432:5432 postgres:15
+```
+
+Confirme que o PostgreSQL está pronto antes de continuar:
+
+```bash
+docker exec finance-pj-test-db pg_isready -U finance_test -d finance_test
+```
+
+Configure `.env.test` na raiz com os valores abaixo. Se o arquivo já existir, preserve seu conteúdo antes de alterá-lo. **Esse arquivo é rastreado pelo Git:** não comite credenciais reais nem alterações locais nele.
+
+```env
+NODE_ENV=test
+POSTGRES_HOST=127.0.0.1
+POSTGRES_PORT=55432
+POSTGRES_USER=finance_test
+POSTGRES_PASSWORD=finance_test
+POSTGRES_DB=finance_test
+FRONTEND_URL=http://localhost:5173
+JWT_ACCESS_SECRET=segredo-descartavel-access
+JWT_ACCESS_EXPIRES_IN=15m
+JWT_REFRESH_SECRET=segredo-descartavel-refresh
+JWT_REFRESH_EXPIRES_IN=1d
+MAIL_HOST=localhost
+MAIL_PORT=1025
+MAIL_SECURE=false
+MAIL_FROM=no-reply@example.local
+```
+
+Compile e aplique as migrations no banco descartável. O código abaixo verifica host, porta e nome do banco antes de conectar:
+
+```bash
+npm run build && node <<'NODE'
+require('dotenv').config({ path: '.env.test', override: true });
+
+if (
+  process.env.NODE_ENV !== 'test' ||
+  process.env.POSTGRES_HOST !== '127.0.0.1' ||
+  process.env.POSTGRES_PORT !== '55432' ||
+  process.env.POSTGRES_DB !== 'finance_test' ||
+  process.env.POSTGRES_USER !== 'finance_test'
+) {
+  throw new Error('Configuração inesperada para o banco de testes.');
+}
+
+const { NestFactory } = require('@nestjs/core');
+const { DataSource } = require('typeorm');
+const { AppModule } = require('./dist/app.module');
+
+async function prepare() {
+  const app = await NestFactory.createApplicationContext(
+    AppModule,
+    { abortOnError: false },
+  );
+  try {
+    await app.get(DataSource).runMigrations();
+  } finally {
+    await app.close();
+  }
+}
+
+prepare().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+NODE
+```
+
+Execute os testes em sequência:
+
+```bash
+npm run test:e2e -- --runInBand
+```
+
+Quando terminar, encerre o container descartável:
+
+```bash
+docker stop finance-pj-test-db
+```
+
+Com `--rm`, os dados desse container descartável são removidos ao encerrá-lo. O workflow [.github/workflows/deploy.yml](./.github/workflows/deploy.yml) também prepara um PostgreSQL temporário, aplica as migrations a um banco vazio e executa as suítes.
+
+### Cobertura, build e lint
+
+```bash
+npm run test:cov
+npm run build
+npm run lint
+```
+
+`npm run lint` executa ESLint com `--fix` e pode alterar arquivos. Para usar esses comandos dentro do ambiente Compose, prefixe cada um com `docker compose exec api`.
+
+## Encerrar o ambiente
+
+```bash
+docker compose down
+```
+
+Esse comando remove os containers, mas preserva os volumes de dados. Não use `docker compose down -v` se quiser manter o banco, a fila e os arquivos persistidos.
 
 ## Licença
 
-O `package.json` declara a licença como `UNLICENSED`; portanto, este projeto não declara uma licença de uso ou redistribuição.
+O [package.json](./package.json) declara a licença como `UNLICENSED`; o repositório não declara uma licença de uso ou redistribuição.

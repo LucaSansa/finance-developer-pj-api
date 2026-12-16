@@ -1,9 +1,11 @@
 name: Deploy producao
 
-# Executa o workflow apenas na main, por push ou execução manual.
+# Testa PRs antes de permitir o deploy pela main.
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main, develop]
   # Permite iniciar o workflow manualmente pela aba Actions.
   workflow_dispatch:
 
@@ -14,8 +16,6 @@ permissions:
 jobs:
   # Executa os testes no runner do GitHub, não no servidor de produção.
   test:
-    # Também impede testes se o workflow manual for iniciado em outra branch.
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -89,7 +89,6 @@ jobs:
             throw new Error('Configuração inesperada para o banco de integração.');
           }
 
-          const { readFileSync } = require('node:fs');
           const { NestFactory } = require('@nestjs/core');
           const { DataSource } = require('typeorm');
           const { AppModule } = require('./dist/app.module');
@@ -101,7 +100,6 @@ jobs:
             );
             try {
               const dataSource = app.get(DataSource);
-              await dataSource.query(readFileSync('test/schema-inicial.sql', 'utf8'));
               await dataSource.runMigrations();
             } finally {
               await app.close();
