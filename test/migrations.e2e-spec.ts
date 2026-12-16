@@ -17,13 +17,18 @@ describe('Migrations (e2e)', () => {
       await app.init();
       const dataSource = app.get(DataSource);
       const migrations: { name: string }[] = await dataSource.query(
-        'SELECT name FROM migrations',
+        'SELECT name FROM migrations ORDER BY id',
       );
 
-      expect(migrations.map((migration) => migration.name)).toContain(
-        'AddDefaultExpenseType1765994220255',
+      expect(migrations.map((migration) => migration.name).slice(0, 3)).toEqual(
+        [
+          'InitialSchema1765994220254',
+          'AddDefaultExpenseType1765994220255',
+          'CreateReportJob1797042542492',
+        ],
       );
       expect(await dataSource.showMigrations()).toBe(false);
+      expect(await dataSource.runMigrations()).toEqual([]);
     } finally {
       await app.close();
     }
