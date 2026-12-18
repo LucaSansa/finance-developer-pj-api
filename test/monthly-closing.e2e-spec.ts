@@ -41,7 +41,14 @@ describe('MonthlyClosing (e2e)', () => {
     operacionalPj: {
       accountFee: 50,
       individualContribution: 100,
-      invoice: [{ value: 1000 }, { value: 500 }],
+      invoice: [
+        {
+          value: 1000,
+          companyName: 'Empresa Um',
+          cnpj: '11222333000181',
+        },
+        { value: 500, companyName: null, cnpj: null },
+      ],
     },
     personalExpense: [],
     ...overrides,
@@ -170,6 +177,20 @@ describe('MonthlyClosing (e2e)', () => {
         }),
       );
       expect(response.body.operacionalPj.invoice).toHaveLength(2);
+      expect(response.body.operacionalPj.invoice[0]).toEqual(
+        expect.objectContaining({
+          value: 1000,
+          companyName: 'Empresa Um',
+          cnpj: '11222333000181',
+        }),
+      );
+      expect(response.body.operacionalPj.invoice[1]).toEqual(
+        expect.objectContaining({
+          value: 500,
+          companyName: null,
+          cnpj: null,
+        }),
+      );
       expect(response.body.personalExpense).toHaveLength(1);
       expect(response.body.personalExpense[0]).toEqual(
         expect.objectContaining({
@@ -255,6 +276,181 @@ describe('MonthlyClosing (e2e)', () => {
     });
   });
 
+  describe('GET /monthly-closing/invoice-companies', () => {
+    it('searches distinct companies by name or partial CNPJ only for the authenticated user', async () => {
+      const owner = await registerVerifyAndLogin();
+      const other = await registerVerifyAndLogin({
+        cnpj: '77119191000130',
+        email: 'other@test.com',
+      });
+
+      await request(app.getHttpServer())
+        .post('/monthly-closing')
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+        .send(
+          makeMonthlyClosingDto({
+            operacionalPj: {
+              invoice: [
+                {
+                  value: 100,
+                  companyName: 'Empresa Um',
+                  cnpj: '11222333000181',
+                },
+                {
+                  value: 100,
+                  companyName: 'Empresa Um',
+                  cnpj: '11222333000181',
+                },
+                { value: 100, companyName: 'Empresa Sem CNPJ', cnpj: null },
+                { value: 100, companyName: null, cnpj: '44555666000177' },
+                { value: 100 },
+              ],
+            },
+          }),
+        )
+        .expect(201);
+      await request(app.getHttpServer())
+        .post('/monthly-closing')
+        .set('Authorization', `Bearer ${other.accessToken}`)
+        .send(
+          makeMonthlyClosingDto({
+            operacionalPj: {
+              invoice: [
+                {
+                  value: 100,
+                  companyName: 'Empresa Privada',
+                  cnpj: '11222333000181',
+                },
+              ],
+            },
+          }),
+        )
+        .expect(201);
+
+      const search = (q: string) =>
+        request(app.getHttpServer())
+          .get('/monthly-closing/invoice-companies')
+          .set('Authorization', `Bearer ${owner.accessToken}`)
+          .query({ q })
+          .expect(200);
+
+      const byName = await search('  eMpReSa  ');
+      expect(byName.body).toEqual([
+        { companyName: 'Empresa Sem CNPJ', cnpj: null },
+        { companyName: 'Empresa Um', cnpj: '11222333000181' },
+      ]);
+      const byCnpj = await search('222.333');
+      expect(byCnpj.body).toEqual([
+        { companyName: 'Empresa Um', cnpj: '11222333000181' },
+      ]);
+      const withoutName = await search('555666');
+      expect(withoutName.body).toEqual([
+        { companyName: null, cnpj: '44555666000177' },
+      ]);
+      expect((await search('nao existe')).body).toEqual([]);
+    });
+
+    it('does not return invoices or parents that were soft deleted', async () => {
+      const { accessToken } = await registerVerifyAndLogin();
+      const createClosing = async (date: string, companyName: string) =>
+        request(app.getHttpServer())
+          .post('/monthly-closing')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .send(
+            makeMonthlyClosingDto({
+              closingDate: date,
+              operacionalPj: { invoice: [{ value: 100, companyName }] },
+            }),
+          )
+          .expect(201);
+
+      const invoiceClosing = await createClosing(
+        '2025-01-31',
+        'Empresa Antiga',
+      );
+      await request(app.getHttpServer())
+        .patch(`/monthly-closing/${invoiceClosing.body.id}`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({
+          taxPercentage: 10,
+          operacionalPj: {
+            invoice: [{ value: 100, companyName: 'Empresa Atual' }],
+          },
+        })
+        .expect(200);
+      const deletedClosing = await createClosing(
+        '2025-02-28',
+        'Empresa Excluida',
+      );
+      await dataSource.query(
+        'UPDATE "monthly_closing" SET "deleted_at" = now() WHERE "id" = $1',
+        [deletedClosing.body.id],
+      );
+      const deletedPj = await createClosing(
+        '2025-03-31',
+        'Empresa PJ Excluida',
+      );
+      await dataSource.query(
+        'UPDATE "operacional_pj" SET "deleted_at" = now() WHERE "monthlyClosingId" = $1',
+        [deletedPj.body.id],
+      );
+
+      const response = await request(app.getHttpServer())
+        .get('/monthly-closing/invoice-companies')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .query({ q: 'empresa' })
+        .expect(200);
+      expect(response.body).toEqual([
+        { companyName: 'Empresa Atual', cnpj: null },
+      ]);
+    });
+
+    it('treats SQL wildcards as literal characters and limits results to 20', async () => {
+      const { accessToken } = await registerVerifyAndLogin();
+      const invoices = Array.from({ length: 21 }, (_, index) => ({
+        value: 100,
+        companyName: `Empresa ${String(index).padStart(2, '0')}`,
+      }));
+      invoices.push({ value: 100, companyName: 'Empresa 100%_!' });
+
+      await request(app.getHttpServer())
+        .post('/monthly-closing')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send(makeMonthlyClosingDto({ operacionalPj: { invoice: invoices } }))
+        .expect(201);
+
+      const search = (q: string) =>
+        request(app.getHttpServer())
+          .get('/monthly-closing/invoice-companies')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .query({ q })
+          .expect(200);
+      const all = await search('Empresa');
+      expect(all.body).toHaveLength(20);
+      expect((await search('%_!')).body).toEqual([
+        { companyName: 'Empresa 100%_!', cnpj: null },
+      ]);
+      expect((await search('_')).body).toEqual([
+        { companyName: 'Empresa 100%_!', cnpj: null },
+      ]);
+    });
+
+    it('requires authentication and a non-empty search string', async () => {
+      await request(app.getHttpServer())
+        .get('/monthly-closing/invoice-companies')
+        .query({ q: 'empresa' })
+        .expect(401);
+      const { accessToken } = await registerVerifyAndLogin();
+      for (const q of [undefined, '   ', 'x'.repeat(101)]) {
+        await request(app.getHttpServer())
+          .get('/monthly-closing/invoice-companies')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .query(q === undefined ? {} : { q })
+          .expect(400);
+      }
+    });
+  });
+
   describe('GET /monthly-closing/find-one', () => {
     it('should return monthly closing by id', async () => {
       const { accessToken } = await registerVerifyAndLogin();
@@ -278,6 +474,21 @@ describe('MonthlyClosing (e2e)', () => {
           closingDate: '2025-01-31',
           amountCollected: 1500,
         }),
+      );
+      expect(response.body.operacionalPj.invoice).toHaveLength(2);
+      expect(response.body.operacionalPj.invoice).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            value: 1000,
+            companyName: 'Empresa Um',
+            cnpj: '11222333000181',
+          }),
+          expect.objectContaining({
+            value: 500,
+            companyName: null,
+            cnpj: null,
+          }),
+        ]),
       );
     });
 
@@ -315,7 +526,13 @@ describe('MonthlyClosing (e2e)', () => {
           operacionalPj: {
             accountFee: 70,
             individualContribution: 120,
-            invoice: [{ value: 2000 }],
+            invoice: [
+              {
+                value: 2000,
+                companyName: 'Empresa Atualizada',
+                cnpj: '11222333000181',
+              },
+            ],
           },
           personalExpense: [],
         })
@@ -334,6 +551,13 @@ describe('MonthlyClosing (e2e)', () => {
           accountFee: 70,
           individualContribution: 120,
           totalInvoiceTax: 160,
+        }),
+      );
+      expect(response.body.operacionalPj.invoice[0]).toEqual(
+        expect.objectContaining({
+          value: 2000,
+          companyName: 'Empresa Atualizada',
+          cnpj: '11222333000181',
         }),
       );
     });

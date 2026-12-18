@@ -1,11 +1,31 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+export class InvoiceCompanyResponseDto {
+  @ApiProperty({ type: String, example: 'Empresa XYZ', nullable: true })
+  companyName: string | null;
+
+  @ApiProperty({ type: String, example: '11222333000181', nullable: true })
+  cnpj: string | null;
+}
+
 export class MonthlyClosingInvoiceResponseDto {
   @ApiProperty({ example: '8b8b2f6d-71d2-48f1-a4c1-646c60624340' })
   id: string;
 
   @ApiProperty({ example: 15000 })
   value: number;
+
+  @ApiPropertyOptional({
+    example: 'Empresa XYZ',
+    nullable: true,
+  })
+  companyName: string | null;
+
+  @ApiPropertyOptional({
+    example: '11222333000181',
+    nullable: true,
+  })
+  cnpj: string | null;
 }
 
 export class MonthlyClosingOperacionalPjResponseDto {

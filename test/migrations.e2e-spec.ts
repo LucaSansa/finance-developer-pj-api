@@ -27,6 +27,9 @@ describe('Migrations (e2e)', () => {
           'CreateReportJob1797042542492',
         ],
       );
+      expect(migrations.map((migration) => migration.name)).toContain(
+        'AddInvoiceCompanyFields1797042542493',
+      );
       expect(await dataSource.showMigrations()).toBe(false);
       expect(await dataSource.runMigrations()).toEqual([]);
     } finally {

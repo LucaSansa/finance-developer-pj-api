@@ -213,11 +213,14 @@ Todas as rotas exigem access token.
 | --- | --- | --- |
 | `POST` | `/monthly-closing` | Cria fechamento. Recebe `closingDate` e pode incluir `taxPercentage`, `operacionalPj` e `personalExpense`. |
 | `GET` | `/monthly-closing/find-all` | Lista com `page`, `limit`, `startDate` e `endDate` opcionais. Datas no formato `YYYY-MM-DD`. |
-| `GET` | `/monthly-closing/find-one?id=<id>` | Consulta pelo ID na query string. |
+| `GET` | `/monthly-closing/invoice-companies?q=<busca>` | Busca até 20 pares distintos de nome e CNPJ nas notas ativas do usuário por trecho do nome ou do CNPJ. |
+| `GET` | `/monthly-closing/find-one?id=<id>` | Consulta pelo ID na query string, incluindo nome e CNPJ de cada nota fiscal. |
 | `PATCH` | `/monthly-closing/:id` | Atualiza o fechamento identificado pelo parâmetro `id`. |
 | `DELETE` | `/monthly-closing/:id` | Exclui logicamente o fechamento do usuário autenticado. |
 
 Na criação ou atualização, informe `taxPercentage` se não houver percentual cadastrado no perfil. Ao atualizar, os campos `operacionalPj.invoice` e `personalExpense`, quando enviados, substituem as respectivas listas existentes; listas vazias removem os itens.
+
+A busca de empresas aceita CNPJ parcial com ou sem pontuação e nomes sem distinção entre maiúsculas e minúsculas. O parâmetro `q` é obrigatório; a resposta é uma lista com `companyName` e `cnpj`, que podem ser nulos.
 
 Exemplo de consulta paginada:
 

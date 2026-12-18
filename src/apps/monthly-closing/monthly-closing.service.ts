@@ -97,6 +97,8 @@ export class MonthlyClosingService {
           const invoices = operacionalPj.invoice.map((invoice) =>
             queryRunner.manager.create(Invoice, {
               value: invoice.value,
+              companyName: invoice.companyName ?? undefined,
+              cnpj: invoice.cnpj ?? undefined,
               operacionalPjId: operacionalPjEntity.id,
             }),
           );
@@ -250,6 +252,8 @@ export class MonthlyClosingService {
           const invoices = dto.operacionalPj.invoice.map((invoice) =>
             queryRunner.manager.create(Invoice, {
               value: invoice.value,
+              companyName: invoice.companyName ?? undefined,
+              cnpj: invoice.cnpj ?? undefined,
               operacionalPjId: operacionalPj.id,
             }),
           );
@@ -322,6 +326,13 @@ export class MonthlyClosingService {
 
   async findAll(userId: string, dto: FilterMonthlyClosingDateDto) {
     return await this.MonthlyClosingRepository.findAllByUser(userId, dto);
+  }
+
+  async searchInvoiceCompanies(userId: string, search: string) {
+    return await this.MonthlyClosingRepository.findInvoiceCompanies(
+      userId,
+      search,
+    );
   }
 
   async findOneById(userId: string, id: string) {

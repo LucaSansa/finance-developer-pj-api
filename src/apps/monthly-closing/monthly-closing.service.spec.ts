@@ -25,6 +25,7 @@ describe('MonthlyClosingService', () => {
   const monthlyClosingRepositoryMock = {
     findOne: jest.fn(),
     findAllByUser: jest.fn(),
+    findInvoiceCompanies: jest.fn(),
     findOneById: jest.fn(),
   };
 
@@ -84,6 +85,20 @@ describe('MonthlyClosingService', () => {
     expect(service).toBeDefined();
   });
 
+  it('should search invoice companies for the user', async () => {
+    const companies = [{ companyName: 'Empresa', cnpj: null }];
+    monthlyClosingRepositoryMock.findInvoiceCompanies.mockResolvedValue(
+      companies,
+    );
+
+    await expect(
+      service.searchInvoiceCompanies(userId, 'empr'),
+    ).resolves.toEqual(companies);
+    expect(
+      monthlyClosingRepositoryMock.findInvoiceCompanies,
+    ).toHaveBeenCalledWith(userId, 'empr');
+  });
+
   it('should create monthly closing and return saved result', async () => {
     const dto = {
       closingDate: '2025-01-31',
@@ -92,7 +107,14 @@ describe('MonthlyClosingService', () => {
       operacionalPj: {
         accountFee: 50,
         individualContribution: 100,
-        invoice: [{ value: 1000 }, { value: 500 }],
+        invoice: [
+          {
+            value: 1000,
+            companyName: 'Empresa Um',
+            cnpj: '11222333000181',
+          },
+          { value: 500, companyName: null, cnpj: null },
+        ],
       },
       personalExpense: [
         {
@@ -139,6 +161,12 @@ describe('MonthlyClosingService', () => {
       Invoice,
       expect.any(Array),
     );
+    expect(queryRunnerMock.manager.create).toHaveBeenCalledWith(Invoice, {
+      value: 1000,
+      companyName: 'Empresa Um',
+      cnpj: '11222333000181',
+      operacionalPjId: 'op-id',
+    });
     expect(queryRunnerMock.manager.save).toHaveBeenCalledWith(
       PersonalExpense,
       expect.any(Array),
@@ -216,7 +244,13 @@ describe('MonthlyClosingService', () => {
       operacionalPj: {
         accountFee: 20,
         individualContribution: 30,
-        invoice: [{ value: 100 }],
+        invoice: [
+          {
+            value: 100,
+            companyName: 'Empresa Atualizada',
+            cnpj: '11222333000181',
+          },
+        ],
       },
       personalExpense: [
         {
