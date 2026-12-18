@@ -1,6 +1,13 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsNumber, IsPositive } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  Matches,
+} from 'class-validator';
 
 export class CreateInvoiceDto {
   @ApiProperty({
@@ -14,4 +21,25 @@ export class CreateInvoiceDto {
   @IsNotEmpty()
   @IsPositive()
   value: number;
+
+  @ApiPropertyOptional({
+    description: 'Nome da empresa emissora da nota fiscal',
+    example: 'Empresa XYZ',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString()
+  companyName?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'CNPJ da empresa emissora da nota fiscal',
+    example: '11222333000181',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{14}$/, {
+    message: 'O CNPJ deve conter exatamente 14 dígitos numéricos.',
+  })
+  cnpj?: string | null;
 }

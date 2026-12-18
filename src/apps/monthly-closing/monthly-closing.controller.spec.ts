@@ -11,6 +11,7 @@ describe('MonthlyClosingController', () => {
   const mockMonthlyClosingService = {
     create: jest.fn(),
     findAll: jest.fn(),
+    searchInvoiceCompanies: jest.fn(),
     findOneById: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
@@ -97,6 +98,18 @@ describe('MonthlyClosingController', () => {
       closingId,
     );
     expect(result).toEqual(expectedResult);
+  });
+
+  it('should search invoice companies for the authenticated user', async () => {
+    const result = [{ companyName: 'Empresa', cnpj: null }];
+    mockMonthlyClosingService.searchInvoiceCompanies.mockResolvedValue(result);
+
+    await expect(
+      controller.searchInvoiceCompanies({ id: userId }, { q: 'empr' }),
+    ).resolves.toEqual(result);
+    expect(
+      mockMonthlyClosingService.searchInvoiceCompanies,
+    ).toHaveBeenCalledWith(userId, 'empr');
   });
 
   it('should delegate update to service and return result', async () => {

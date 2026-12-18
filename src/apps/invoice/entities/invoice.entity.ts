@@ -10,6 +10,12 @@ export class Invoice extends BaseEntity<Invoice> {
   })
   value: number;
 
+  @Column({ nullable: true })
+  companyName: string;
+
+  @Column({ nullable: true })
+  cnpj: string;
+
   @Column()
   operacionalPjId: string;
 

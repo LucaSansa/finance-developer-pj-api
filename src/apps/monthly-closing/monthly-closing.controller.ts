@@ -14,6 +14,7 @@ import { CreateMonthlyClosingDto } from './dto/create-monthly-closing.dto';
 import { CurrentUser } from '../auth/decorators/user.decorator';
 import { FilterMonthlyClosingDateDto } from './dto/filter-monthly-closing-date.dto';
 import { UpdateMonthlyClosingDto } from './dto/update-monthly-closing.dto';
+import { SearchInvoiceCompaniesDto } from './dto/search-invoice-companies.dto';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
@@ -25,6 +26,7 @@ import {
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
+  InvoiceCompanyResponseDto,
   MonthlyClosingListResponseDto,
   MonthlyClosingResponseDto,
 } from './dto/monthly-closing-response.dto';
@@ -59,6 +61,17 @@ export class MonthlyClosingController {
     @Query() dto: FilterMonthlyClosingDateDto,
   ) {
     return this.monthlyClosingService.findAll(user.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('invoice-companies')
+  @ApiOperation({ summary: 'Busca empresas registradas em notas fiscais' })
+  @ApiOkResponse({ type: [InvoiceCompanyResponseDto] })
+  searchInvoiceCompanies(
+    @CurrentUser() user: { id: string },
+    @Query() dto: SearchInvoiceCompaniesDto,
+  ): Promise<InvoiceCompanyResponseDto[]> {
+    return this.monthlyClosingService.searchInvoiceCompanies(user.id, dto.q);
   }
 
   @UseGuards(JwtAuthGuard)
