@@ -113,7 +113,7 @@ jobs:
           NODE
 
       - name: Executar testes de integração
-        run: npm run test:e2e -- --runInBand
+        run: npm run test:e2e:run
 
   deploy:
     # Só inicia o deploy se o job de testes passar.
