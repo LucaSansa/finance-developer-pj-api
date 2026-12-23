@@ -308,94 +308,21 @@ npm test -- --runInBand
 
 ### Testes de integração
 
-Os testes e2e usam PostgreSQL e **truncam tabelas**. Nunca os execute contra produção ou um banco com dados que precisem ser preservados. O exemplo abaixo cria um banco descartável separado, acessível somente pela máquina local. A porta `55432` e o nome do container precisam estar livres:
+Os testes e2e usam PostgreSQL e **apagam dados**; nunca os execute contra produção ou um banco que precise ser preservado. Com Docker e Docker Compose disponíveis e a porta local `5433` livre, execute:
 
 ```bash
-docker run -d --rm --name finance-pj-test-db \
-  -e POSTGRES_USER=finance_test \
-  -e POSTGRES_PASSWORD=finance_test \
-  -e POSTGRES_DB=finance_test \
-  -p 127.0.0.1:55432:5432 postgres:15
+npm run test:e2e
 ```
 
-Confirme que o PostgreSQL está pronto antes de continuar:
+O comando remove eventuais recursos deixados por uma execução anterior e usa [docker-compose.test.yml](./docker-compose.test.yml) para iniciar um PostgreSQL dedicado e vazio. Depois de o banco ficar pronto, aplica as migrations usando a mesma configuração da aplicação e executa as suítes em sequência. Ao terminar, inclusive em caso de falha, remove o container e seu volume de dados. Uma interrupção forçada, como `SIGKILL`, pode impedir a limpeza; nesse caso, execute:
 
 ```bash
-docker exec finance-pj-test-db pg_isready -U finance_test -d finance_test
+docker compose -p finance-developer-pj-e2e -f docker-compose.test.yml down --volumes
 ```
 
-Configure `.env.test` na raiz com os valores abaixo. Se o arquivo já existir, preserve seu conteúdo antes de alterá-lo. **Esse arquivo é rastreado pelo Git:** não comite credenciais reais nem alterações locais nele.
+O arquivo `.env.test` contém a configuração local do banco descartável. Ele é rastreado pelo Git: não adicione credenciais reais. Não execute duas cópias do comando simultaneamente, pois elas usam o mesmo banco e projeto Compose.
 
-```env
-NODE_ENV=test
-POSTGRES_HOST=127.0.0.1
-POSTGRES_PORT=55432
-POSTGRES_USER=finance_test
-POSTGRES_PASSWORD=finance_test
-POSTGRES_DB=finance_test
-FRONTEND_URL=http://localhost:5173
-JWT_ACCESS_SECRET=segredo-descartavel-access
-JWT_ACCESS_EXPIRES_IN=15m
-JWT_REFRESH_SECRET=segredo-descartavel-refresh
-JWT_REFRESH_EXPIRES_IN=1d
-MAIL_HOST=localhost
-MAIL_PORT=1025
-MAIL_SECURE=false
-MAIL_FROM=no-reply@example.local
-```
-
-Compile e aplique as migrations no banco descartável. O código abaixo verifica host, porta e nome do banco antes de conectar:
-
-```bash
-npm run build && node <<'NODE'
-require('dotenv').config({ path: '.env.test', override: true });
-
-if (
-  process.env.NODE_ENV !== 'test' ||
-  process.env.POSTGRES_HOST !== '127.0.0.1' ||
-  process.env.POSTGRES_PORT !== '55432' ||
-  process.env.POSTGRES_DB !== 'finance_test' ||
-  process.env.POSTGRES_USER !== 'finance_test'
-) {
-  throw new Error('Configuração inesperada para o banco de testes.');
-}
-
-const { NestFactory } = require('@nestjs/core');
-const { DataSource } = require('typeorm');
-const { AppModule } = require('./dist/app.module');
-
-async function prepare() {
-  const app = await NestFactory.createApplicationContext(
-    AppModule,
-    { abortOnError: false },
-  );
-  try {
-    await app.get(DataSource).runMigrations();
-  } finally {
-    await app.close();
-  }
-}
-
-prepare().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
-NODE
-```
-
-Execute os testes em sequência:
-
-```bash
-npm run test:e2e -- --runInBand
-```
-
-Quando terminar, encerre o container descartável:
-
-```bash
-docker stop finance-pj-test-db
-```
-
-Com `--rm`, os dados desse container descartável são removidos ao encerrá-lo. O workflow [.github/workflows/deploy.yml](./.github/workflows/deploy.yml) também prepara um PostgreSQL temporário, aplica as migrations a um banco vazio e executa as suítes.
+O workflow [.github/workflows/deploy.yml](./.github/workflows/deploy.yml) usa seu próprio PostgreSQL temporário e prepara as migrations antes de executar `npm run test:e2e:run`. Esse comando executa somente o Jest e exige um banco de teste já preparado; ele não deve apontar para dados que precisem ser preservados.
 
 ### Cobertura, build e lint
 

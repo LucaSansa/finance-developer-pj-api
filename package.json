@@ -17,9 +17,11 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:e2e": "bash scripts/reset-test-db.sh",
+    "test:e2e:run": "jest --config ./test/jest-e2e.json --runInBand",
     "typeorm:cli": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli",
-    "start:worker:dev": "ts-node -r tsconfig-paths/register src/report-worker.ts"
+    "start:worker:dev": "ts-node -r tsconfig-paths/register src/report-worker.ts",
+    "test:e2e:reset": "npm run test:e2e"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
